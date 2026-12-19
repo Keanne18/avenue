@@ -389,3 +389,4 @@ button.ghost{background:transparent;border:1px solid var(--line)}
 .ov.float .sh h2{font-size:20px;flex:1}
 .ov.float #dList{border:0;box-shadow:none;padding:0;background:none}
 @media(max-width:600px){.ov.float{background:rgba(10,18,30,.35)}.ov.float .sheet{left:0!important;right:0;top:auto!important;bottom:0;width:100%;max-height:80vh;border-radius:22px 22px 0 0;padding-bottom:28px}}
+.tpl textarea.band{min-height:110px}

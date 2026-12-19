@@ -786,8 +786,8 @@ function renderTpls(): void {
   $('#tpls').innerHTML = tpls.length ? tpls.map(t => `<div class="card tpl" data-t="${esc(t.id)}"><h3>${esc(t.name)}</h3><div class="meta">${esc(t.id)} · ${esc(t.channel)} · ${esc(t.lead)}</div><div class="meta">Checklist: ${esc(t.checklist)}</div>
  <label>Subject line</label><input data-f="subject" value="${esc(t.subject)}">
  <label>Body</label><textarea data-f="body">${esc(t.body)}</textarea>
- <label>Google Doc link (optional)</label><input data-f="docUrl" value="${esc(t.docUrl)}" placeholder="https://docs.google.com/…">
- <div class="acts"><button class="pri small" data-save>Save</button><button class="small" data-cs>Copy subject</button><button class="small" data-cb>Copy body</button>${/^https:\/\//.test(t.docUrl || '') ? `<a class="chip" href="${esc(t.docUrl)}" target="_blank" rel="noopener">Open doc</a>` : ''}</div></div>`).join('')
+ <label>BAND post</label><textarea data-f="bandPost" class="band" placeholder="Short version for the BAND group…">${esc(t.bandPost || '')}</textarea>
+ <div class="acts"><button class="pri small" data-save>Save</button><button class="small" data-cs>Copy subject</button><button class="small" data-cb>Copy body</button><button class="small" data-cp>Copy BAND post</button></div></div>`).join('')
     : '<p class="note">Templates will appear here once saved data loads.</p>';
   $('#f_template').innerHTML = '<option value="">— none —</option>' + tpls.map(t => `<option value="${esc(t.id)}">${esc(t.id)} · ${esc(t.name)}</option>`).join('');
   if (editing) fld('#f_template').value = editing.template || '';
@@ -799,9 +799,10 @@ $('#tpls').addEventListener('click', e => {
   const v = (f: string): string => card.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-f=${f}]`)?.value ?? '';
   if (target.matches('[data-cs]')) copy(v('subject'));
   if (target.matches('[data-cb]')) copy(v('body'));
+  if (target.matches('[data-cp]')) copy(v('bandPost'));
   if (target.matches('[data-save]')) {
     const t = tpls.find(x => x.id === card.dataset.t);
-    if (t) void save('templates/' + t.id, { ...t, subject: v('subject'), body: v('body'), docUrl: v('docUrl').trim() });
+    if (t) void save('templates/' + t.id, { ...t, subject: v('subject'), body: v('body'), bandPost: v('bandPost') });
   }
 });
 
@@ -1306,6 +1307,7 @@ $('#useT').onclick = () => {
   if (!t) return toast('Pick a template');
   fld('#f_subject').value = t.subject;
   fld('#f_body').value = t.body;
+  if (t.bandPost) fld('#f_bandPost').value = t.bandPost;
   toast('Template filled in – edit the {brackets}');
 };
 $('#cpS').onclick = () => copy(fld('#f_subject').value);

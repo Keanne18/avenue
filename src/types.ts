@@ -43,6 +43,8 @@ export interface Template {
   checklist: string;
   subject: string;
   body: string;
+  /** BAND post wording for this template. */
+  bandPost?: string;
   docUrl?: string;
 }
 
