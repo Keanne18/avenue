@@ -28,6 +28,8 @@ export interface Comm {
   body?: string;
   bandPost?: string;
   notes?: string;
+  /** Colour label id (see Label). */
+  label?: string;
   done?: Partial<Record<Kind, boolean>>;
 }
 /** Every text field the comms editor reads and writes. */
@@ -67,6 +69,7 @@ export interface CalEvent {
   start?: string;
   end?: string;
   notes?: string;
+  label?: string;
 }
 
 export type BookingStatus = 'Booked' | 'Tentative' | 'Cancelled';
@@ -83,13 +86,27 @@ export interface Booking {
   rate: number | '';
   status: BookingStatus | string;
   notes: string;
+  label?: string;
 }
 
 export interface Teacher {
   id: string;
   name: string;
+  /** Price for one lesson of `per` minutes. */
   rate: number | '';
+  /** Lesson length the rate is for, in minutes (default 60). */
+  per?: number;
+  /** Price per lesson, by lesson length in minutes ('30', '45', '60', '120'). */
+  rates?: Record<string, number>;
   color: string;
+}
+
+/** A named colour for tagging events, like Google Calendar's event colours. */
+export interface Label {
+  id: string;
+  name: string;
+  color: string;
+  order: number;
 }
 
 /** One thing drawn on the calendar, whatever it came from. */
@@ -107,6 +124,8 @@ export interface CalItem {
   color: string;
   done?: boolean;
   tent?: boolean;
+  /** Colour of the event's label, shown as a dot when the chip keeps its own colour. */
+  dot?: string;
   lane?: number;
   lanes?: number;
 }

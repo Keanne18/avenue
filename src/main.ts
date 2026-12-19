@@ -1,13 +1,13 @@
 import './style.css';
 import type {
   Booking, CalEvent, CalItem, Calendar, Comm, CommTextField, Db, DoneKind, DragState, ExportDetail,
-  FormState, HotState, Kind, LinkItem, Marker, Teacher, Template, View,
+  FormState, HotState, Kind, Label, LinkItem, Marker, Teacher, Template, View,
 } from './types';
 import {
   $, $$, addD, closest, diffD, esc, fld, fmtT, fromMin, nice, pad, parse, short, toMin, uid, ymd,
 } from './utils';
 import {
-  BASE, DONE_KINDS, H0, H1, HOL, KC, KF, KINDS, KL, PAL, PX, STATIC_LINKS, TODAY, holMap,
+  BASE, DEFAULT_LABELS, DONE_KINDS, H0, H1, HOL, KC, KF, KINDS, KL, LESSON_LENGTHS, PAL, PX, STATIC_LINKS, SWATCHES, TODAY, holMap,
 } from './constants';
 import { TOOLS, icon, logo, toolOf } from './tools';
 import { readSheet, toDate } from './sheet';
@@ -15,7 +15,7 @@ import { supabaseDb } from './supabase';
 
 /* ---------- state ---------- */
 let comms: Comm[] = [], tpls: Template[] = [], links: LinkItem[] = [], cals: Calendar[] = [];
-let events: CalEvent[] = [], bookings: Booking[] = [], teachers: Teacher[] = [];
+let events: CalEvent[] = [], bookings: Booking[] = [], teachers: Teacher[] = [], labels: Label[] = [];
 let db: Db | null = null, loaded = false;
 let cur = TODAY, view: View = 'month', miniYm = TODAY.slice(0, 7), route = 'home';
 let notes: Record<string, string> = {}, rGroup = '';
@@ -48,6 +48,8 @@ const copy = (t: string): void => {
 };
 const teacherOf = (id?: string): Teacher | undefined => teachers.find(t => t.id === id);
 const calOf = (id?: string): Calendar | undefined => cals.find(c => c.id === id);
+const labelOf = (id?: string): Label | undefined => (id ? labels.find(l => l.id === id) : undefined);
+/** False when the item's colour label is switched off in the sidebar. */
 const hideOv = (sel: string): void => $(sel).classList.add('hide');
 const showOv = (sel: string): void => $(sel).classList.remove('hide');
 
@@ -75,14 +77,17 @@ function items(): CalItem[] {
   for (const m of markers()) {
     const cal = m.k === 'ev' ? 'comms' : 'tasks';
     if (!shown(cal) || (cal === 'tasks' && !shown('k:' + m.k))) continue;
-    out.push({ src: 'm', id: m.c.id, k: m.k, d: m.d, allDay: true, title: (m.k === 'ev' ? '★ ' : KL[m.k] + ' – ') + m.c.title, color: KC[m.k], done: isDone(m) });
+    const lab = labelOf(m.c.label);
+    // The event itself takes its label colour; its email/BAND tasks keep their own colour and show a label dot.
+    out.push({ src: 'm', id: m.c.id, k: m.k, d: m.d, allDay: true, title: (m.k === 'ev' ? '★ ' : KL[m.k] + ' – ') + m.c.title,
+      color: m.k === 'ev' && lab ? lab.color : KC[m.k], dot: m.k !== 'ev' ? lab?.color : undefined, done: isDone(m) });
   }
   if (shown('bookings')) for (const b of bookings) {
     const t = teacherOf(b.teacher);
     out.push({
       src: 'b', id: b.id, d: b.date, allDay: false, start: b.start, end: b.end,
       title: (t?.name || b.teacherName || 'Teacher') + ' · ' + (b.student || 'Private lesson'),
-      sub: b.studio, color: t?.color || '#5FA8A0', done: b.status === 'Cancelled', tent: b.status === 'Tentative',
+      sub: b.studio, color: labelOf(b.label)?.color || t?.color || '#5FA8A0', done: b.status === 'Cancelled', tent: b.status === 'Tentative',
     });
   }
   for (const e of events) {
@@ -91,7 +96,7 @@ function items(): CalItem[] {
     let d = e.date;
     const end = e.endDate && e.endDate > d ? e.endDate : d;
     for (let i = 0; d <= end && i < 60; i++) {
-      out.push({ src: 'e', id: e.id, d, allDay: !!e.allDay || !e.start, start: e.start, end: e.end, title: e.title, color: c?.color || '#477DA8' });
+      out.push({ src: 'e', id: e.id, d, allDay: !!e.allDay || !e.start, start: e.start, end: e.end, title: e.title, color: labelOf(e.label)?.color || c?.color || '#477DA8' });
       d = addD(d, 1);
     }
   }
@@ -101,7 +106,7 @@ const dragAttr = (x: CalItem): string =>
   x.src === 'h' ? '' : ` draggable="true" data-drag="${esc(JSON.stringify({ s: x.src, id: x.id, k: x.k || '', d: x.d }))}"`;
 const openAttr = (x: CalItem): string => (x.src === 'h' ? '' : ` data-o="${x.src}|${esc(x.id)}"`);
 function chip(x: CalItem): string {
-  return `<button class="ev" style="--c:${esc(x.color)}"${openAttr(x)}${dragAttr(x)} title="${esc(x.title + (x.start ? ' ' + fmtT(x.start) + '–' + fmtT(x.end) : ''))}"${x.done ? ' data-done' : ''}><span${x.done ? ' style="text-decoration:line-through;opacity:.6"' : ''}>${x.start && !x.allDay ? esc(fmtT(x.start)) + ' ' : ''}${esc(x.title)}</span></button>`;
+  return `<button class="ev" style="--c:${esc(x.color)}"${openAttr(x)}${dragAttr(x)} title="${esc(x.title + (x.start ? ' ' + fmtT(x.start) + '–' + fmtT(x.end) : ''))}"${x.done ? ' data-done' : ''}>${x.dot ? `<i class="ldot" style="background:${esc(x.dot)}"></i>` : ''}<span${x.done ? ' style="text-decoration:line-through;opacity:.6"' : ''}>${x.start && !x.allDay ? esc(fmtT(x.start)) + ' ' : ''}${esc(x.title)}</span></button>`;
 }
 
 /* ---------- sidebar ---------- */
@@ -277,14 +282,16 @@ const clashText = (o: Booking): string => {
   return `Already booked: ${t?.name || o.teacherName || 'a teacher'} with ${o.student || 'a student'}, ${fmtT(o.start)}–${fmtT(o.end)} at ${o.studio || 'the studio'}.`;
 };
 function fillTeachers(sel: HTMLSelectElement, val?: string): void {
-  sel.innerHTML = '<option value="">— pick teacher —</option>' + teachers.map(t => `<option value="${esc(t.id)}">${esc(t.name)}${t.rate ? ' · $' + esc(t.rate) + '/hr' : ''}</option>`).join('');
+  sel.innerHTML = '<option value="">— pick teacher —</option>' + teachers.map(t => `<option value="${esc(t.id)}">${esc(t.name)}${rateList(t).length ? ' · ' + esc(rateText(t)) : ''}</option>`).join('');
   sel.value = val || '';
 }
-const B_FIELDS = ['student', 'studio', 'date', 'start', 'end', 'rate', 'status', 'notes'] as const;
+const B_FIELDS = ['student', 'studio', 'date', 'start', 'end', 'rate', 'status', 'notes', 'label'] as const;
 function fillBooking(b: Booking): void {
   form = { type: 'b', id: b.id };
   fillTeachers($<HTMLSelectElement>('#b_teacher'), b.teacher);
   for (const f of B_FIELDS) fld('#b_' + f).value = String(b[f] ?? '');
+  syncHours();
+  paintPickers();
 }
 function openBooking(id: string | null, date = TODAY, time = ''): void {
   const start = time || '16:00';
@@ -292,6 +299,7 @@ function openBooking(id: string | null, date = TODAY, time = ''): void {
     : { id: '', teacher: '', student: '', studio: 'Loftus', date, start, end: fromMin(toMin(start) + 60), rate: '', status: 'Booked', notes: '' };
   if (!b) return;
   fillBooking(b);
+  if (!id) autoRate();
   $('#bTitle').textContent = id ? 'Edit booking' : 'New studio booking';
   $('#bDel').classList.toggle('hide', !id);
   $('#bDel').textContent = 'Delete this booking';
@@ -305,22 +313,64 @@ function readB(): Booking {
   const teacher = v('teacher');
   return {
     id: form?.id || '', teacher, student: v('student'), studio: v('studio'), date: v('date'), start: v('start'), end: v('end'),
-    status: v('status'), notes: v('notes'), rate: rate === '' ? '' : +rate, teacherName: teacherOf(teacher)?.name || '',
+    status: v('status'), notes: v('notes'), rate: rate === '' ? '' : +rate, teacherName: teacherOf(teacher)?.name || '', label: v('label'),
   };
+}
+/** Work out the booking's hourly rate from the teacher's price for this lesson length. */
+function autoRate(): void {
+  const t = teacherOf(fld('#b_teacher').value);
+  const mins = toMin(fld('#b_end').value) - toMin(fld('#b_start').value);
+  if (!t || mins <= 0) return;
+  const h = hourlyFor(t, mins);
+  if (h !== '') fld('#b_rate').value = String(h);
+}
+/** Lesson lengths offered in the booking form, in minutes. */
+const B_LENGTHS = [30, 45, 60];
+/** "45 mins", "1 hour", "1 hr 30 mins", "2 hours". */
+function durText(m: number): string {
+  const h = Math.floor(m / 60), r = m % 60;
+  if (!h) return `${m} mins`;
+  if (!r) return h === 1 ? '1 hour' : `${h} hours`;
+  return `${h} hr${h > 1 ? 's' : ''} ${r} mins`;
+}
+/** Lesson length dropdown <- start/end times (with the teacher's price beside each length they have one for). */
+function syncHours(): void {
+  const mins = toMin(fld('#b_end').value) - toMin(fld('#b_start').value);
+  const r = ratesOf(teacherOf(fld('#b_teacher').value));
+  const opts = B_LENGTHS.includes(mins) || mins <= 0 ? B_LENGTHS : [...B_LENGTHS, mins].sort((a, b) => a - b);
+  $('#b_len').innerHTML = (mins <= 0 ? '<option value="">— pick length —</option>' : '') + opts.map(m =>
+    `<option value="${m}">${durText(m)}${r[String(m)] != null ? ' – ' + money(r[String(m)]) : ''}${B_LENGTHS.includes(m) ? '' : ' (custom)'}</option>`).join('');
+  fld('#b_len').value = mins > 0 ? String(mins) : '';
+}
+/** End time <- start time + lesson length. */
+function endFromHours(): void {
+  const m = +fld('#b_len').value, s = fld('#b_start').value;
+  if (!s || !(m > 0)) return;
+  fld('#b_end').value = fromMin(Math.min(toMin(s) + m, 23 * 60 + 59));
 }
 function bLive(): void {
   const b = readB();
-  const hrs = (toMin(b.end) - toMin(b.start)) / 60;
-  const cost = b.rate !== '' ? ` × $${b.rate}/hr = $${(hrs * b.rate).toFixed(2).replace(/\.00$/, '')}` : '';
-  $('#bSum').textContent = hrs > 0 ? `${+hrs.toFixed(2)} hr${hrs === 1 ? '' : 's'}${cost}` : 'End time must be after start time';
+  const mins = toMin(b.end) - toMin(b.start), hrs = mins / 60;
+  const t = teacherOf(b.teacher), price = ratesOf(t)[String(mins)];
+  const len = durText(mins);
+  const total = b.rate !== '' ? hrs * b.rate : null;
+  $('#bSum').textContent = mins <= 0 ? 'End time must be after start time'
+    : t && price != null && total != null && Math.abs(total - price) < 0.01 ? `${len} lesson = ${money(price)} (${t.name}’s ${lenLabel(mins)} price)`
+    : `${len}${total != null ? ` × $${b.rate}/hr = ${money(total)}` : ''}`;
   const c = clash(b);
   $('#bWarn').classList.toggle('hide', !c);
   if (c) $('#bWarn').textContent = clashText(c) + ' Change the time or studio.';
 }
-$('#bov').addEventListener('input', bLive);
+$('#bov').addEventListener('input', e => {
+  const id = (e.target as HTMLElement).id;
+  if (id === 'b_len' || id === 'b_start') endFromHours(); // start moves: keep the same length
+  if (id === 'b_end') syncHours();
+  if (id === 'b_len' || id === 'b_start' || id === 'b_end') autoRate();
+  bLive();
+});
 $('#b_teacher').addEventListener('change', () => {
-  const t = teacherOf(fld('#b_teacher').value);
-  if (t && t.rate !== '') fld('#b_rate').value = String(t.rate);
+  syncHours();
+  autoRate();
   bLive();
 });
 $('#bSave').onclick = async () => {
@@ -334,21 +384,192 @@ $('#bSave').onclick = async () => {
 $('#bDel').onclick = e => { if (form) void armDel(e.currentTarget as HTMLElement, 'bookings/' + form.id, '#bov'); };
 
 /* ---------- teachers ---------- */
+const perOf = (t?: Teacher): number => t?.per || 60;
+const lenLabel = (m: number): string => LESSON_LENGTHS.find(x => x[0] === m)?.[1] || m + ' mins';
+const money = (n: number): string => '$' + (Math.round(n * 100) / 100).toFixed(2).replace(/\.00$/, '');
+/** A teacher's prices by lesson length (minutes -> price). Older teachers with one rate are read the same way. */
+function ratesOf(t?: Teacher): Record<string, number> {
+  const r: Record<string, number> = {};
+  for (const [k, v] of Object.entries(t?.rates || {})) if (v != null && !isNaN(+v)) r[k] = +v;
+  if (!Object.keys(r).length && t && t.rate !== '' && t.rate != null) r[String(perOf(t))] = +t.rate;
+  return r;
+}
+const rateList = (t?: Teacher): [number, number][] =>
+  Object.entries(ratesOf(t)).map(([k, v]) => [+k, v] as [number, number]).sort((a, b) => a[0] - b[0]);
+const rateText = (t: Teacher): string => rateList(t).map(([m, p]) => `${money(p)} / ${lenLabel(m)}`).join(' · ') || 'No prices yet';
+/** Price per hour for a lesson of `mins` minutes: that length's price if set, else the 1-hour price, else the first one. */
+function hourlyFor(t: Teacher | undefined, mins: number): number | '' {
+  const r = ratesOf(t), list = rateList(t);
+  if (r[String(mins)] != null) return Math.round(r[String(mins)] * 60 / mins * 100) / 100;
+  if (r['60'] != null) return r['60'];
+  return list.length ? Math.round(list[0][1] * 60 / list[0][0] * 100) / 100 : '';
+}
+let tEditing = '';
 function renderTeachers(): void {
   $('#tList').innerHTML = teachers.length
-    ? teachers.map(t => `<div class="trow"><i style="background:${esc(t.color)}"></i><span><b>${esc(t.name)}</b> ${t.rate !== '' && t.rate != null ? '· $' + esc(t.rate) + '/hr' : ''}</span><button class="small" data-deltch="${esc(t.id)}">Remove</button></div>`).join('')
+    ? teachers.map(t => `<div class="trow${tEditing === t.id ? ' editing' : ''}"><i style="background:${esc(t.color)}"></i><span><b>${esc(t.name)}</b><span class="tprices">${rateList(t).map(([m, p]) => `<em>${esc(lenLabel(m))} <b>${esc(money(p))}</b></em>`).join('') || '<em>No prices yet</em>'}</span></span><button class="small" data-edtch="${esc(t.id)}">Edit</button><button class="small ghost" data-deltch="${esc(t.id)}">Remove</button></div>`).join('')
     : '<p class="note">No teachers yet. Add each teacher and their private lesson rate.</p>';
 }
+function resetTeacherForm(): void {
+  tEditing = '';
+  $<HTMLFormElement>('#tForm').reset();
+  fld('#t_color').value = SWATCHES.find(c => !teachers.some(t => t.color === c)) || SWATCHES[0];
+  $('#tFormTitle').textContent = 'Add a teacher';
+  $('#tSubmit').textContent = 'Add teacher';
+  $('#tCancel').classList.add('hide');
+  paintPickers();
+  renderTeachers();
+}
+$('#tRates').innerHTML = LESSON_LENGTHS.map(([m, l]) => `<label class="rcell"><span>${l}</span><div><b>$</b><input type="number" min="0" step="0.5" inputmode="decimal" data-rate="${m}" aria-label="Price for ${l}"></div></label>`).join('');
 $<HTMLFormElement>('#tForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const rate = fld('#t_rate').value;
-  const t: Teacher = { id: uid('T'), name: fld('#t_name').value.trim(), rate: rate === '' ? '' : +rate, color: fld('#t_color').value };
-  if (await save('teachers/' + t.id, t)) $<HTMLFormElement>('#tForm').reset();
+  const name = fld('#t_name').value.trim();
+  if (!name) return;
+  const rates: Record<string, number> = {};
+  $$<HTMLInputElement>('#tRates [data-rate]').forEach(i => { if (i.value !== '') rates[i.dataset.rate!] = +i.value; });
+  const old = teachers.find(t => t.id === tEditing);
+  // rate/per mirror the 1-hour (or first) price for anything that still reads a single rate.
+  const main = rates['60'] != null ? 60 : +(Object.keys(rates).sort((a, b) => +a - +b)[0] || 60);
+  const t: Teacher = { ...(old || {}), id: old?.id || uid('T'), name, rates, rate: rates[String(main)] ?? '', per: main, color: fld('#t_color').value || SWATCHES[0] };
+  if (await save('teachers/' + t.id, t)) { toast(old ? 'Teacher updated' : 'Teacher added'); resetTeacherForm(); }
 });
+$('#tCancel').onclick = resetTeacherForm;
 $('#tList').addEventListener('click', e => {
-  const id = closest(e, '[data-deltch]')?.dataset.deltch;
-  if (id && db) db.doc('teachers/' + id).delete().then(() => toast('Teacher removed'), () => toast('Could not remove'));
+  const ed = closest(e, '[data-edtch]')?.dataset.edtch;
+  const t = ed ? teacherOf(ed) : undefined;
+  if (t) {
+    tEditing = t.id;
+    fld('#t_name').value = t.name;
+    const r = ratesOf(t);
+    $$<HTMLInputElement>('#tRates [data-rate]').forEach(i => { i.value = r[i.dataset.rate!] != null ? String(r[i.dataset.rate!]) : ''; });
+    fld('#t_color').value = t.color;
+    $('#tFormTitle').textContent = 'Edit ' + t.name;
+    $('#tSubmit').textContent = 'Save changes';
+    $('#tCancel').classList.remove('hide');
+    paintPickers(); renderTeachers();
+    fld('#t_name').focus();
+    return;
+  }
+  const del = closest(e, '[data-deltch]');
+  const id = del?.dataset.deltch;
+  if (!del || !id) return;
+  if (del.dataset.arm !== '1') {
+    del.dataset.arm = '1'; del.textContent = 'Remove?';
+    setTimeout(() => { if (del.isConnected) { del.dataset.arm = ''; del.textContent = 'Remove'; } }, 3500);
+    return;
+  }
+  if (tEditing === id) resetTeacherForm();
+  if (db) db.doc('teachers/' + id).delete().then(() => toast('Teacher removed'), () => toast('Could not remove'));
 });
+
+/* ---------- colour labels ---------- */
+/** Colour swatches + "custom colour" for a hidden input: <div class="swatches" data-for="inputId">. */
+function swatchHTML(selected: string, attr: string): string {
+  const sel = (selected || '').toLowerCase();
+  const custom = sel && !SWATCHES.some(c => c.toLowerCase() === sel);
+  return SWATCHES.map(c => `<button type="button" class="sw${c.toLowerCase() === sel ? ' on' : ''}" style="--c:${c}" ${attr}="${c}" aria-label="Colour ${c}" title="${c}"></button>`).join('')
+    + `<label class="sw sw-custom${custom ? ' on' : ''}" title="Pick any colour" style="--c:${custom ? esc(selected) : 'transparent'}"><input type="color" value="${esc(selected && /^#[0-9a-f]{6}$/i.test(selected) ? selected : '#d77ba9')}" ${attr}-custom aria-label="Pick any colour">+</label>`;
+}
+/** Redraw every label picker and colour-swatch picker from its hidden input. */
+function paintPickers(): void {
+  $$('.lpick[data-for]').forEach(p => {
+    const v = fld('#' + p.dataset.for).value;
+    p.innerHTML = `<button type="button" class="lp${!labelOf(v) ? ' on' : ''}" data-lp="">${!labelOf(v) ? '✓ ' : ''}Default</button>`
+      + labels.map(l => `<button type="button" class="lp${l.id === v ? ' on' : ''}" style="--c:${esc(l.color)}" data-lp="${esc(l.id)}"><i></i>${l.id === v ? '✓ ' : ''}${esc(l.name)}</button>`).join('')
+      + '<button type="button" class="lp lp-edit" data-lpedit title="Add or edit labels">✎ Edit labels</button>';
+  });
+  $$('.swatches[data-for]').forEach(p => { p.innerHTML = swatchHTML(fld('#' + p.dataset.for).value, 'data-sw'); });
+}
+document.addEventListener('click', e => {
+  const lp = closest(e, '[data-lp]');
+  const pick = lp?.closest<HTMLElement>('.lpick');
+  if (lp && pick?.dataset.for) {
+    const inp = fld('#' + pick.dataset.for);
+    inp.value = lp.dataset.lp || '';
+    inp.dispatchEvent(new Event('input', { bubbles: true }));
+    paintPickers(); return;
+  }
+  if (closest(e, '[data-lpedit]')) { openLabels(); return; }
+  const sw = closest(e, '[data-sw]');
+  const box = sw?.closest<HTMLElement>('.swatches[data-for]');
+  if (sw && box?.dataset.for) { fld('#' + box.dataset.for).value = sw.dataset.sw || ''; paintPickers(); }
+});
+document.addEventListener('input', e => {
+  const c = e.target as HTMLInputElement;
+  const box = c.matches?.('[data-sw-custom]') ? c.closest<HTMLElement>('.swatches[data-for]') : null;
+  if (box?.dataset.for) { fld('#' + box.dataset.for).value = c.value; const l = c.parentElement!; l.style.setProperty('--c', c.value); l.classList.add('on'); }
+});
+document.addEventListener('change', e => {
+  if ((e.target as HTMLElement).matches?.('.swatches[data-for] [data-sw-custom]')) paintPickers();
+});
+
+let lbOpen = '', lbDirty = false, lbFocus = '';
+const sortLabels = (a: Label[]): Label[] => a.sort((x, y) => x.order - y.order || x.name.localeCompare(y.name));
+function renderLabelMgr(): void {
+  if ($('#lbov').classList.contains('hide')) return;
+  if ((document.activeElement as HTMLElement | null)?.matches?.('#lbList [data-lbname]')) { lbDirty = true; return; }
+  lbDirty = false;
+  $('#lbList').innerHTML = labels.map(l => `
+   <div class="lbrow" style="--c:${esc(l.color)}">
+    <button type="button" class="lbdot${lbOpen === l.id ? ' open' : ''}" data-lbpal="${esc(l.id)}" aria-label="Change colour of ${esc(l.name)}" title="Change colour"><i></i></button>
+    <input class="lbname" data-lbname="${esc(l.id)}" value="${esc(l.name)}" maxlength="40" aria-label="Label name">
+    <button type="button" class="small ghost" data-lbdel="${esc(l.id)}">Remove</button>
+   </div>
+   ${lbOpen === l.id ? `<div class="swatches lbpal">${swatchHTML(l.color, 'data-lbsw="' + esc(l.id) + '" data-c')}</div>` : ''}`).join('')
+    || '<p class="note">No labels yet.</p>';
+  const nf = lbFocus ? document.querySelector<HTMLInputElement>(`[data-lbname="${CSS.escape(lbFocus)}"]`) : null;
+  if (nf) { lbFocus = ''; nf.focus(); nf.select(); }
+}
+function openLabels(): void { showOv('#lbov'); renderLabelMgr(); }
+const saveLabel = (l: Label): Promise<boolean> => save('labels/' + l.id, l, true);
+$('#lbAdd').onclick = async () => {
+  const l: Label = { id: uid('L'), name: 'New label', color: SWATCHES.find(c => !labels.some(x => x.color === c)) || SWATCHES[0], order: Math.max(0, ...labels.map(x => x.order)) + 1 };
+  lbOpen = l.id; lbFocus = l.id;
+  if (await saveLabel(l)) renderLabelMgr();
+};
+$('#lbList').addEventListener('click', e => {
+  const pal = closest(e, '[data-lbpal]')?.dataset.lbpal;
+  if (pal) {
+    // Finish any name being typed first (saves it), so the list can redraw with the palette open.
+    const typing = document.activeElement as HTMLInputElement | null;
+    if (typing?.matches('#lbList [data-lbname]')) typing.blur();
+    lbDirty = false;
+    lbOpen = lbOpen === pal ? '' : pal; renderLabelMgr(); return;
+  }
+  const sw = closest(e, '[data-c]');
+  const lid = sw?.getAttribute('data-lbsw');
+  const l = lid ? labelOf(lid) : undefined;
+  if (l && sw?.dataset.c) { void saveLabel({ ...l, color: sw.dataset.c }); return; }
+  const del = closest(e, '[data-lbdel]');
+  const did = del?.dataset.lbdel;
+  if (!del || !did) return;
+  if (del.dataset.arm !== '1') {
+    const n = comms.filter(c => c.label === did).length + events.filter(x => x.label === did).length + bookings.filter(x => x.label === did).length;
+    del.dataset.arm = '1'; del.textContent = n ? `Remove? (${n} use it)` : 'Remove?';
+    setTimeout(() => { if (del.isConnected) { del.dataset.arm = ''; del.textContent = 'Remove'; } }, 3500);
+    return;
+  }
+  if (db) db.doc('labels/' + did).delete().then(() => toast('Label removed – its events go back to their normal colour'), () => toast('Could not remove'));
+});
+$('#lbList').addEventListener('change', e => {
+  const t = e.target as HTMLInputElement;
+  const id = t.dataset.lbname;
+  const l = id ? labelOf(id) : undefined;
+  if (l && t.value.trim() && t.value.trim() !== l.name) { void saveLabel({ ...l, name: t.value.trim() }); return; }
+  const lid = t.getAttribute('data-lbsw');
+  const cl = lid ? labelOf(lid) : undefined;
+  if (cl && t.matches('[data-c-custom]')) void saveLabel({ ...cl, color: t.value });
+});
+$('#lbList').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target as HTMLElement).matches('[data-lbname]')) (e.target as HTMLInputElement).blur(); });
+$('#lbList').addEventListener('focusout', () => { setTimeout(() => { if (lbDirty) renderLabelMgr(); }, 0); });
+/** Add the starter labels once, the first time the studio has none. */
+let labelsLoaded = false, settingsLoaded = false, labelsSeeded = false;
+function maybeSeedLabels(): void {
+  if (!labelsLoaded || !settingsLoaded || labelsSeeded || labels.length || !db) return;
+  labelsSeeded = true;
+  void Promise.all(DEFAULT_LABELS.map(([id, name, color], i) => save('labels/' + id, { id, name, color, order: i }, true)))
+    .then(() => save('settings/labels', { id: 'labels', seeded: true }, true));
+}
 
 /* ---------- custom calendars & events ---------- */
 function openAddCal(): void {
@@ -360,12 +581,13 @@ $<HTMLFormElement>('#aForm').addEventListener('submit', async e => {
   const c: Calendar = { id: uid('C'), name: fld('#a_name').value.trim(), color: fld('#a_color').value };
   if (await save('calendars/' + c.id, c)) { $<HTMLFormElement>('#aForm').reset(); hideOv('#aov'); }
 });
-const E_FIELDS = ['title', 'cal', 'date', 'endDate', 'start', 'end', 'notes'] as const;
+const E_FIELDS = ['title', 'cal', 'date', 'endDate', 'start', 'end', 'notes', 'label'] as const;
 function fillEvent(ev: CalEvent): void {
   form = { type: 'e', id: ev.id };
   $('#e_cal').innerHTML = cals.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
   for (const f of E_FIELDS) fld('#e_' + f).value = ev[f] ?? '';
   $<HTMLInputElement>('#e_allDay').checked = !!ev.allDay;
+  paintPickers();
 }
 function openEvent(id: string | null, date = TODAY, time = '', cal?: string): void {
   if (!cals.length && !id) { toast('Make a calendar first'); openAddCal(); return; }
@@ -384,7 +606,7 @@ function readE(): CalEvent {
   const start = v('start');
   return {
     id: form?.id || '', title: v('title'), cal: v('cal'), date: v('date'), endDate: v('endDate'), start, end: v('end'),
-    notes: v('notes'), allDay: $<HTMLInputElement>('#e_allDay').checked || !start,
+    notes: v('notes'), label: v('label'), allDay: $<HTMLInputElement>('#e_allDay').checked || !start,
   };
 }
 $('#eSave').onclick = async () => {
@@ -546,7 +768,7 @@ function renderReg(): void {
       const x = a[sortK] || '9999' + a.id, y = b[sortK] || '9999' + b.id;
       return x < y ? -1 : x > y ? 1 : 0;
     });
-  $('#reg').innerHTML = list.map(c => `<tr data-id="${esc(c.id)}"><td>${esc(c.id)}</td><td><b>${esc(c.title)}</b>${c.subject ? `<br><small class="note">${esc(c.subject)}</small>` : ''}</td><td>${esc(c.eventDate ? short(c.eventDate) + (c.eventEnd ? ' – ' + short(c.eventEnd) : '') : c.eventNote)}</td><td>${esc(short(c.sendDate) || 'TBC')}${c.done?.send ? ' ✓' : ''}</td><td>${esc(c.audience)}</td><td>${esc(c.status)}</td></tr>`).join('')
+  $('#reg').innerHTML = list.map(c => `<tr data-id="${esc(c.id)}"><td>${esc(c.id)}</td><td><b>${esc(c.title)}</b>${c.subject ? `<br><small class="note">${esc(c.subject)}</small>` : ''}</td><td>${esc(c.eventDate ? short(c.eventDate) + (c.eventEnd ? ' – ' + short(c.eventEnd) : '') : c.eventNote)}</td><td>${esc(short(c.sendDate) || 'TBC')}${c.done?.send ? ' ✓' : ''}</td><td>${esc(c.audience)}</td><td>${esc(labelOf(c.label)?.name || c.status)}</td></tr>`).join('')
     || '<tr><td colspan="6" class="note">No communications yet.</td></tr>';
 }
 const SORT_KEYS: SortKey[] = ['id', 'title', 'eventDate', 'sendDate', 'audience', 'status'];
@@ -1004,7 +1226,7 @@ $<HTMLFormElement>('#lform').addEventListener('submit', e => {
 });
 
 /* ---------- comms editor ---------- */
-const F: CommTextField[] = ['title', 'eventDate', 'eventEnd', 'eventNote', 'audience', 'channel', 'band', 'status', 'prepDate', 'sendDate', 'bandDate', 'followDate', 'dueDate', 'deadline', 'template', 'subject', 'body', 'bandPost', 'notes'];
+const F: CommTextField[] = ['title', 'eventDate', 'eventEnd', 'eventNote', 'audience', 'channel', 'band', 'status', 'prepDate', 'sendDate', 'bandDate', 'followDate', 'dueDate', 'deadline', 'template', 'subject', 'body', 'bandPost', 'notes', 'label'];
 /** Text areas keep their whitespace; everything else is trimmed. */
 const UNTRIMMED: CommTextField[] = ['body', 'bandPost', 'notes'];
 const checkbox = (k: DoneKind) => $<HTMLInputElement>('#d_' + k);
@@ -1021,6 +1243,7 @@ function openEdit(id: string | null, date?: string): void {
 function fillForm(c: Comm): void {
   $('#mTitle').textContent = c.id ? c.id : 'New comms event';
   for (const f of F) fld('#f_' + f).value = c[f] ?? '';
+  paintPickers();
   for (const k of DONE_KINDS) checkbox(k).checked = !!c.done?.[k];
   $('#mDel').classList.toggle('hide', !c.id);
   $('#mDel').textContent = 'Delete this event';
@@ -1038,11 +1261,11 @@ function readForm(): Comm {
 const closeEdit = (): void => { hideOv('#ov'); editing = null; };
 $('#mClose').onclick = closeEdit;
 $('#dClose').onclick = () => hideOv('#dov');
-$$('[data-close]').forEach(b => { b.onclick = () => { b.closest('.ov')?.classList.add('hide'); form = null; }; });
+$$('[data-close]').forEach(b => { b.onclick = () => { const o = b.closest('.ov'); o?.classList.add('hide'); if (o?.id !== 'lbov') form = null; if (o?.id === 'tov') resetTeacherForm(); }; });
 $$('.ov').forEach(o => o.addEventListener('click', e => {
   if (e.target !== o) return;
   o.classList.add('hide');
-  if (o.id === 'ov') editing = null; else form = null;
+  if (o.id === 'ov') editing = null; else if (o.id !== 'lbov') form = null;
 }));
 addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
@@ -1114,7 +1337,7 @@ document.addEventListener('click', e => {
   const day = closest(e, '.day');
   if (day?.dataset.d) { openDay(day.dataset.d); return; }
   if (closest(e, '[data-add]')) openEdit(null, TODAY);
-  if (target.id === 'openTeachers') { renderTeachers(); showOv('#tov'); }
+  if (target.id === 'openTeachers') { resetTeacherForm(); showOv('#tov'); }
   const dc = target.dataset?.delcal;
   if (dc) {
     e.preventDefault();
@@ -1164,7 +1387,7 @@ $('#tdy').onclick = () => { cur = TODAY; miniYm = cur.slice(0, 7); renderCal(); 
 $('#miniP').onclick = () => shiftMini(-1);
 $('#miniN').onclick = () => shiftMini(1);
 $('#q').addEventListener('input', renderReg);
-for (const s of ['#t_color', '#a_color']) $(s).innerHTML = PAL.map(([c, n]) => `<option value="${c}">${n}</option>`).join('');
+for (const s of ['#a_color']) $(s).innerHTML = PAL.map(([c, n]) => `<option value="${c}">${n}</option>`).join('');
 
 /* ---------- routing ---------- */
 const ROUTES = ['home', 'tool', 'calendar', 'todo', 'register', 'templates', 'links', 'info'];
@@ -1230,6 +1453,8 @@ void (async () => {
   sub<LinkItem>('links', a => { links = a; });
   sub<Task>('tasks', a => { tasks = a; });
   sub<TGroup>('taskGroups', a => { groups = a; });
+  sub<Label>('labels', a => { labels = sortLabels(a); labelsLoaded = true; maybeSeedLabels(); paintPickers(); renderLabelMgr(); });
+  sub<{ id: string; seeded?: boolean }>('settings', a => { settingsLoaded = true; if (a.some(x => x.id === 'labels' && x.seeded)) labelsSeeded = true; maybeSeedLabels(); });
   sub<{ id: string; text?: string }>('notes', a => { notes = Object.fromEntries(a.map(n => [n.id, n.text || ''])); });
   sub<Calendar>('calendars', a => { cals = byName(a); });
   sub<CalEvent>('events', a => { events = a; });

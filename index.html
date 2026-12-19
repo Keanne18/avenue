@@ -162,7 +162,8 @@
    <div><label for="f_audience">Audience</label><input id="f_audience" list="audl"></div>
    <div><label for="f_channel">Channel</label><input id="f_channel" list="chl"></div>
    <div><label for="f_band">BAND group</label><input id="f_band" list="bandl"></div>
-   <div><label for="f_status">Status</label><input id="f_status" list="stl"></div>
+   <input type="hidden" id="f_status">
+   <div style="grid-column:1/-1"><label>Status (colour label)</label><input type="hidden" id="f_label"><div class="lpick" data-for="f_label"></div></div>
   </div></div>
  <div class="sec"><h3>Comms schedule</h3>
   <div class="acts" style="margin:0 0 12px">
@@ -208,8 +209,9 @@
   <div><label for="b_date">Date</label><input type="date" id="b_date"></div>
   <div><label for="b_start">Start</label><input type="time" id="b_start" step="900"></div>
   <div><label for="b_end">End</label><input type="time" id="b_end" step="900"></div>
-  <div><label for="b_rate">Rate per hour ($)</label><input type="number" id="b_rate" min="0" step="1"></div>
+  <div><label for="b_len">Lesson length</label><select id="b_len"></select><input type="hidden" id="b_rate"></div>
   <div><label for="b_status">Status</label><select id="b_status"><option>Booked</option><option>Tentative</option><option>Cancelled</option></select></div>
+  <div style="grid-column:1/-1"><label>Colour label</label><input type="hidden" id="b_label"><div class="lpick" data-for="b_label"></div></div>
   <div style="grid-column:1/-1"><label for="b_notes">Notes</label><textarea id="b_notes" rows="2"></textarea></div>
  </div>
  <div class="sum" id="bSum"></div>
@@ -220,11 +222,15 @@
 <div class="ov c hide" id="tov"><div class="sheet" role="dialog" aria-modal="true">
  <div class="sh"><h2>Teachers</h2><button data-close aria-label="Close">✕</button></div>
  <div id="tList"></div>
- <form id="tForm" class="fg" style="margin-top:12px">
-  <div><label for="t_name">Name</label><input id="t_name" required></div>
-  <div><label for="t_rate">Private lesson rate ($/hr)</label><input id="t_rate" type="number" min="0" step="1"></div>
-  <div><label for="t_color">Colour</label><select id="t_color"></select></div>
-  <div style="align-self:end"><button class="pri">Add teacher</button></div>
+ <form id="tForm" class="tform">
+  <h3 id="tFormTitle">Add a teacher</h3>
+  <div class="fg">
+   <div><label for="t_name">Name</label><input id="t_name" required placeholder="e.g. Sarah T"></div>
+   <div style="grid-column:1/-1"><label>Private lesson prices ($ per lesson) – fill in the lengths they teach</label>
+    <div class="rates" id="tRates"></div></div>
+  </div>
+  <label style="margin-top:10px">Colour</label><input type="hidden" id="t_color"><div class="swatches" data-for="t_color"></div>
+  <div class="acts"><button class="pri" id="tSubmit">Add teacher</button><button type="button" class="hide" id="tCancel">Cancel</button></div>
  </form>
 </div></div>
 
@@ -238,6 +244,7 @@
   <div style="align-self:end"><label class="dn" style="font-size:14px"><input type="checkbox" id="e_allDay">All day</label></div>
   <div><label for="e_start">Start</label><input type="time" id="e_start" step="900"></div>
   <div><label for="e_end">End</label><input type="time" id="e_end" step="900"></div>
+  <div style="grid-column:1/-1"><label>Colour label</label><input type="hidden" id="e_label"><div class="lpick" data-for="e_label"></div></div>
   <div style="grid-column:1/-1"><label for="e_notes">Notes</label><textarea id="e_notes" rows="3"></textarea></div>
  </div>
  <button id="eDel" class="small" style="background:transparent;color:#c8506b;margin-top:12px">Delete this event</button>
@@ -250,6 +257,12 @@
   <div><label for="a_color">Colour</label><select id="a_color"></select></div>
   <div style="align-self:end"><button class="pri">Create calendar</button></div>
  </form>
+</div></div>
+<div class="ov c hide" id="lbov"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="lbTitle">
+ <div class="sh"><h2 id="lbTitle">Colour labels</h2><button data-close aria-label="Close">✕</button></div>
+ <p class="note" style="margin-top:0">Name a colour for what it means, then pick it on any event. Changes save straight away.</p>
+ <div id="lbList"></div>
+ <button class="tg-new" id="lbAdd" type="button">+ Add label</button>
 </div></div>
 <datalist id="studl"><option>Loftus</option><option>Yarrawarrah</option></datalist>
 
@@ -265,7 +278,6 @@
 <datalist id="audl"><option>All Enrolled Families</option><option>Preschool Families</option><option>Preschool & Recreational</option><option>Performance Team Families</option><option>School Pick-Up Families</option><option>All Families & Community</option></datalist>
 <datalist id="chl"><option>DSP Email + BAND</option><option>DSP Email + BAND + SMS</option><option>DSP Email</option><option>BAND only</option><option>Outlook email</option></datalist>
 <datalist id="bandl"><option>All Studio Groups</option><option>Preschool / Recreational</option><option>Performance Teams</option><option>All Studio / Recreational</option><option>Recreational / Hip Hop</option></datalist>
-<datalist id="stl"><option>Draft</option><option>TBC – confirm with Sophie</option><option>Waiting for Sophie/Trello</option><option>Ready to send</option><option>Scheduled in DSP</option><option>Sent</option><option>Confirmed</option></datalist>
 
 <script type="module" src="/src/main.ts"></script>
 </body>
