@@ -9,12 +9,18 @@ import {
 import {
   BASE, DONE_KINDS, H0, H1, HOL, KC, KF, KINDS, KL, PAL, PX, STATIC_LINKS, TODAY, holMap,
 } from './constants';
+import { TOOLS, icon, logo, toolOf } from './tools';
+import { readSheet, toDate } from './sheet';
+import { supabaseDb } from './supabase';
 
 /* ---------- state ---------- */
 let comms: Comm[] = [], tpls: Template[] = [], links: LinkItem[] = [], cals: Calendar[] = [];
 let events: CalEvent[] = [], bookings: Booking[] = [], teachers: Teacher[] = [];
 let db: Db | null = null, loaded = false;
-let cur = TODAY, view: View = 'month', miniYm = TODAY.slice(0, 7), route = 'calendar';
+let cur = TODAY, view: View = 'month', miniYm = TODAY.slice(0, 7), route = 'home';
+let notes: Record<string, string> = {}, rGroup = '';
+interface Task { id: string; title: string; due?: string; notes?: string; done?: boolean; created: number }
+let tasks: Task[] = [], tkEdit = '', pending: Task[] = [];
 let editing: Comm | null = null, form: FormState | null = null, drag: DragState | null = null;
 type SortKey = 'id' | 'title' | 'eventDate' | 'sendDate' | 'audience' | 'status';
 let sortK: SortKey = 'eventDate';
@@ -577,23 +583,241 @@ $('#tpls').addEventListener('click', e => {
 
 /* ---------- links ---------- */
 interface LinkView { group: string; title: string; sub: string; url: string; id?: string; mine?: boolean }
+const GROUP_ICON: Record<string, string> = { 'Studio tools': 'grid', 'Studio documents': 'doc', 'Studio website': 'globe' };
+const host = (u: string): string => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 function renderLinks(): void {
   const all: LinkView[] = [
     ...STATIC_LINKS.map(([group, title, sub, url]) => ({ group, title, sub, url })),
-    ...links.map(l => ({ ...l, sub: 'Added by you', mine: true })),
-  ];
-  const safe = (l: LinkView) => /^https:\/\//.test(l.url);
-  $('#quick').innerHTML = all.filter(l => l.group === 'My tools' && safe(l))
-    .map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)}</a>`).join('');
-  const groups = [...new Set(['My tools', 'Studio documents', 'Studio website', ...all.map(l => l.group)])];
-  $('#linkcols').innerHTML = groups.map(g => {
-    const ls = all.filter(l => l.group === g);
+    ...links.map(l => ({ ...l, group: l.group === 'My tools' ? 'Studio tools' : l.group, sub: host(l.url) || 'Added by you', mine: true })),
+  ].filter(l => /^https:\/\//.test(l.url));
+  const groups = [...new Set(['Studio tools', 'Studio documents', 'Studio website', ...all.map(l => l.group)])]
+    .filter(g => all.some(l => l.group === g));
+  if (rGroup && !groups.includes(rGroup)) rGroup = '';
+  $('#rchips').innerHTML = ['', ...groups].map(g =>
+    `<button class="rchip${g === rGroup ? ' on' : ''}" data-rg="${esc(g)}" aria-pressed="${g === rGroup}">${esc(g || 'All')} <span>${g ? all.filter(l => l.group === g).length : all.length}</span></button>`).join('');
+  const q = fld('#rq').value.trim().toLowerCase();
+  const hit = (l: LinkView) => !q || (l.title + ' ' + l.sub + ' ' + l.group + ' ' + l.url).toLowerCase().includes(q);
+  const html = groups.filter(g => !rGroup || g === rGroup).map(g => {
+    const ls = all.filter(l => l.group === g && hit(l));
     if (!ls.length) return '';
-    return `<div class="card"><h3>${esc(g)}</h3><div class="lks">${ls.map(l => safe(l)
-      ? `<div style="display:flex;gap:6px"><a class="lk" style="flex:1" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)}<small>${esc(l.sub)}</small></a>${l.mine ? `<button class="small" data-dl="${esc(l.id)}" aria-label="Remove link">✕</button>` : ''}</div>`
-      : '').join('')}</div></div>`;
+    return `<section class="rgrp"><h3>${icon(GROUP_ICON[g] || 'folder')}${esc(g)} <span class="cnt">${ls.length}</span></h3><div class="rlist">${ls.map(l =>
+      `<div class="rlink"><a href="${esc(l.url)}" target="_blank" rel="noopener"><i>${esc((l.title.replace(/^[^A-Za-z]+/, '') || l.title).charAt(0))}</i><span><b>${esc(l.title)}</b><small>${esc(l.sub)}</small></span>${icon('ext', 'ic go')}</a>${l.mine ? `<button class="small x" data-dl="${esc(l.id)}" aria-label="Remove ${esc(l.title)}">✕</button>` : ''}</div>`).join('')}</div></section>`;
   }).join('');
+  $('#linkcols').innerHTML = html || `<p class="note">No links match “${esc(q)}”.</p>`;
 }
+$('#rIcon').innerHTML = icon('search');
+$('#rq').addEventListener('input', renderLinks);
+$('#rchips').addEventListener('click', e => {
+  const b = closest(e, '[data-rg]');
+  if (b) { rGroup = b.dataset.rg || ''; renderLinks(); }
+});
+
+/* ---------- task list ----------
+   Saved to the shared database (Supabase) when connected; otherwise kept in this browser. */
+const TK_LS = 'studiohq.tasks';
+const tkLocal = (): boolean => !db;
+function tkStore(): void { try { localStorage.setItem(TK_LS, JSON.stringify(tasks)); } catch { toast('Could not save on this device'); } }
+async function putTasks(list: Task[]): Promise<boolean> {
+  if (tkLocal()) {
+    for (const t of list) { const i = tasks.findIndex(x => x.id === t.id); if (i >= 0) tasks[i] = t; else tasks.push(t); }
+    tkStore(); renderTasks(); return true;
+  }
+  const conn = db!;
+  try { await Promise.all(list.map(t => conn.doc('tasks/' + t.id).set(t))); return true; }
+  catch { toast('Could not save – try again'); return false; }
+}
+async function dropTasks(ids: string[]): Promise<void> {
+  if (tkLocal()) { tasks = tasks.filter(t => !ids.includes(t.id)); tkStore(); renderTasks(); return; }
+  const conn = db!;
+  try { await Promise.all(ids.map(id => conn.doc('tasks/' + id).delete())); } catch { toast('Could not remove – try again'); }
+}
+function dueTag(d?: string): string {
+  if (!d) return '';
+  const n = diffD(d, TODAY);
+  const cls = n < 0 ? 'late' : n === 0 ? 'today' : n <= 7 ? 'soon' : '';
+  const txt = n < 0 ? 'Overdue · ' + short(d) : n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : short(d);
+  return `<span class="due ${cls}">${esc(txt)}</span>`;
+}
+function taskRow(t: Task): string {
+  if (tkEdit === t.id) return `<form class="tk-row edit" data-tke="${esc(t.id)}">
+    <input name="title" value="${esc(t.title)}" aria-label="Task" required>
+    <input name="due" type="date" value="${esc(t.due || '')}" aria-label="Due date">
+    <input name="notes" value="${esc(t.notes || '')}" placeholder="Notes (optional)" aria-label="Notes">
+    <div class="acts" style="margin:0"><button class="pri small">Save</button><button class="small" type="button" data-tkcancel>Cancel</button></div></form>`;
+  return `<div class="tk-row${t.done ? ' done' : ''}">
+    <input type="checkbox" data-tkdone="${esc(t.id)}" ${t.done ? 'checked' : ''} aria-label="Mark “${esc(t.title)}” done">
+    <div class="tk-t" data-tkedit="${esc(t.id)}"><span>${esc(t.title)}</span>${t.notes ? `<small>${esc(t.notes)}</small>` : ''}</div>
+    ${dueTag(t.done ? undefined : t.due)}
+    <button class="small x" data-tkdel="${esc(t.id)}" aria-label="Delete “${esc(t.title)}”">✕</button></div>`;
+}
+function renderTasks(): void {
+  const open = tasks.filter(t => !t.done).sort((a, b) => (a.due || '9999') .localeCompare(b.due || '9999') || a.created - b.created);
+  const done = tasks.filter(t => t.done).sort((a, b) => b.created - a.created);
+  $('#tkCount').textContent = open.length ? String(open.length) : '';
+  $('#tkList').innerHTML = open.map(taskRow).join('') || `<p class="tk-empty">${tasks.length ? 'All done – nice work! 🎉' : 'No tasks yet. Add one above, or import a list from Excel.'}</p>`;
+  $('#tkDoneBox').classList.toggle('hide', !done.length);
+  $('#tkDoneN').textContent = '(' + done.length + ')';
+  $('#tkDone').innerHTML = done.map(taskRow).join('');
+  $('#tkWhere').textContent = tkLocal() ? 'The database is not connected, so tasks are saved in this browser only.' : '';
+  const ed = document.querySelector<HTMLInputElement>('[data-tke] input[name=title]');
+  if (ed && document.activeElement?.closest('[data-tke]') == null) ed.focus();
+}
+$<HTMLFormElement>('#tkForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const title = fld('#tkTitle').value.trim();
+  if (!title) return;
+  const t: Task = { id: uid('T'), title, due: fld('#tkDue').value || '', done: false, created: Date.now() };
+  void putTasks([t]).then(ok => { if (ok) { fld('#tkTitle').value = ''; fld('#tkDue').value = ''; fld('#tkTitle').focus(); } });
+});
+$('#v-todo').addEventListener('change', e => {
+  const id = (e.target as HTMLElement).dataset?.tkdone;
+  const t = id && tasks.find(x => x.id === id);
+  if (t) void putTasks([{ ...t, done: (e.target as HTMLInputElement).checked }]);
+});
+$('#v-todo').addEventListener('click', e => {
+  const del = closest(e, '[data-tkdel]')?.dataset.tkdel;
+  if (del) { void dropTasks([del]); return; }
+  if (closest(e, '[data-tkcancel]')) { tkEdit = ''; renderTasks(); return; }
+  const ed = closest(e, '[data-tkedit]')?.dataset.tkedit;
+  if (ed) { tkEdit = ed; renderTasks(); }
+});
+$('#v-todo').addEventListener('submit', e => {
+  const f = (e.target as HTMLElement).closest<HTMLFormElement>('[data-tke]');
+  if (!f) return;
+  e.preventDefault();
+  const t = tasks.find(x => x.id === f.dataset.tke);
+  const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value.trim();
+  if (!t || !v('title')) return;
+  tkEdit = '';
+  void putTasks([{ ...t, title: v('title'), due: v('due'), notes: v('notes') }]);
+});
+$('#tkClear').onclick = () => { const ids = tasks.filter(t => t.done).map(t => t.id); if (ids.length) void dropTasks(ids); };
+
+/* Excel / CSV import: column A = task, B = due date, C = notes, or headers named Task / Due / Notes. */
+$('#tkImport').onclick = () => fld('#tkFile').click();
+$('#tkTemplate').onclick = () => {
+  const csv = 'Task,Due date,Notes\r\nEmail costume order reminder,' + addD(TODAY, 7).split('-').reverse().join('/') + ',Performance Team families\r\nPost holiday workshop on BAND,,\r\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv' }));
+  a.download = 'task-list-template.csv';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$('#tkFile').addEventListener('change', async e => {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  let rows: string[][];
+  try { rows = await readSheet(file); }
+  catch { toast('Could not read that file – save it as .xlsx or .csv and try again'); return; }
+  const head = (rows[0] || []).map(h => h.toLowerCase());
+  const find = (...names: string[]) => head.findIndex(h => names.some(n => h.includes(n)));
+  let ti = find('task', 'title', 'to do', 'todo', 'item', 'name'), di = find('due', 'date', 'deadline', 'when'), ni = find('note', 'detail', 'comment', 'description');
+  const hasHead = ti >= 0 || di >= 0 || ni >= 0;
+  if (!hasHead) { ti = 0; di = 1; ni = 2; } else if (ti < 0) ti = [0, 1, 2].find(i => i !== di && i !== ni) ?? 0;
+  const now = Date.now();
+  pending = rows.slice(hasHead ? 1 : 0).map((r, i) => ({
+    id: uid('T') + i, title: (r[ti] || '').trim(), due: di >= 0 ? toDate(r[di] || '') : '', notes: ni >= 0 ? (r[ni] || '').trim() : '', done: false, created: now + i,
+  })).filter(t => t.title).slice(0, 500);
+  if (!pending.length) { toast('No tasks found in that file'); return; }
+  $('#iInfo').textContent = `Found ${pending.length} task${pending.length === 1 ? '' : 's'} in “${file.name}”. Check them, then tap Add.`;
+  $('#iPrev').innerHTML = `<table><thead><tr><th>Task</th><th>Due</th><th>Notes</th></tr></thead><tbody>${pending.slice(0, 50).map(t =>
+    `<tr><td>${esc(t.title)}</td><td>${esc(t.due ? short(t.due) : '–')}</td><td>${esc(t.notes || '')}</td></tr>`).join('')}</tbody></table>${pending.length > 50 ? `<p class="note">…and ${pending.length - 50} more.</p>` : ''}`;
+  $('#iGo').textContent = `Add ${pending.length} task${pending.length === 1 ? '' : 's'}`;
+  showOv('#iov');
+});
+$('#iGo').onclick = async () => {
+  const list = pending;
+  if (!list.length) return;
+  if (await putTasks(list)) { pending = []; hideOv('#iov'); toast(`Added ${list.length} task${list.length === 1 ? '' : 's'}`); }
+};
+
+/* ---------- home + tool dashboards ---------- */
+const extOrHash = (u: string): string => (u.startsWith('#') ? `href="${esc(u)}"` : `href="${esc(u)}" target="_blank" rel="noopener"`);
+function renderHome(): void {
+  const h = new Date().getHours();
+  $('#greet').textContent = (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + ' · ' + nice(TODAY);
+  $('#tiles').innerHTML = TOOLS.map(t => `
+   <div class="tile" style="--c:${t.color}">
+    <a class="tmain" href="${t.url.startsWith('#') ? esc(t.url) : '#tool/' + t.id}"><i>${icon(t.icon)}</i><b>${esc(t.name)}</b><small>${esc(t.sub)}</small></a>
+    ${t.url.startsWith('#') ? '' : `<a class="tgo" ${extOrHash(t.url)} aria-label="Open ${esc(t.name)} in a new tab" title="Open ${esc(t.name)}">${icon('ext')}</a>`}
+   </div>`).join('') + `
+   <div class="tile" style="--c:#477DA8"><a class="tmain" href="#links"><i>${icon('folder')}</i><b>Resources</b><small>All studio links</small></a></div>
+   <div class="tile" style="--c:#5B7FA6"><a class="tmain" href="#info"><i>${icon('info')}</i><b>Studio info</b><small>Addresses, rules & dates</small></a></div>`;
+}
+function feedHTML(kinds?: Kind[], bookingsOnly?: boolean, empty = ''): string {
+  const end = addD(TODAY, 21);
+  if (bookingsOnly) {
+    const bs = bookings.filter(b => b.date >= TODAY && b.date <= end && b.status !== 'Cancelled')
+      .sort((a, b) => (a.date + a.start < b.date + b.start ? -1 : 1));
+    return bs.map(b => `<div class="row" data-o="b|${esc(b.id)}" style="cursor:pointer"><span class="pill" style="--c:#5FA8A0">${esc(short(b.date))}</span><div class="t">${esc(teacherOf(b.teacher)?.name || b.teacherName || 'Booking')} – ${esc(b.student || '')}<small>${esc(fmtT(b.start))}–${esc(fmtT(b.end))} · ${esc(b.studio || '')}</small></div></div>`).join('')
+      || `<p class="note">${esc(empty)}</p>`;
+  }
+  const ms = markers().filter(x => kinds?.includes(x.k) && ((x.d >= TODAY && x.d <= end) || (x.k !== 'ev' && x.d < TODAY && !isDone(x))))
+    .sort((a, b) => (a.d < b.d ? -1 : 1));
+  return ms.map(x => `<div class="frow${x.d < TODAY ? ' late' : ''}"><span class="fd">${x.d < TODAY ? 'Overdue' : x.d === TODAY ? 'Today' : esc(short(x.d))}</span>${rowHTML(x)}</div>`).join('')
+    || `<p class="note">${esc(empty)}</p>`;
+}
+function renderTool(): void {
+  if (!route.startsWith('tool/')) return;
+  const t = toolOf(route.slice(5));
+  const el = $('#v-tool');
+  if (!t) { el.innerHTML = '<p class="note">That dashboard does not exist. <a href="#home">Back to home</a></p>'; return; }
+  const ta = document.activeElement?.id === 'noteTxt' ? fld('#noteTxt').value : null;
+  el.innerHTML = `
+  <a class="crumb" href="#home">${icon('back')}All dashboards</a>
+  <div class="thero" style="--c:${t.color}">
+   <i>${icon(t.icon)}</i>
+   <div class="tt"><h2>${esc(t.name)}</h2><p>${esc(t.about)}</p></div>
+   <div class="tact">
+    <a class="btn pri big" ${extOrHash(t.url)}>Open ${esc(t.name)} ${icon('ext')}</a>
+    <button class="btn" data-copy="${esc(t.url)}">${icon('copy')}Copy link</button>
+   </div>
+  </div>
+  <div class="dgrid">
+   ${t.feed ? `<div class="card span2"><h3>${icon('bell')}${esc(t.feed.title)}</h3><p class="note" style="margin:-4px 0 8px">Next 3 weeks, plus anything overdue. Tick to mark done, or tap to open.</p>${feedHTML(t.feed.kinds, t.feed.bookings, t.feed.empty)}</div>` : ''}
+   ${t.links?.length ? `<div class="card"><h3>${icon('folder')}Useful links</h3><div class="qlinks">${t.links.map(([n, u]) => `<a ${extOrHash(u)}>${esc(n)}${icon(u.startsWith('#') ? 'next' : 'ext')}</a>`).join('')}</div></div>` : ''}
+   ${t.tips?.length ? `<div class="card"><h3>${icon('info')}Good to know</h3><ul class="tips">${t.tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+   <div class="card"><h3>${icon('doc')}My notes</h3>
+    <textarea id="noteTxt" rows="5" placeholder="${db ? 'Reminders for next time…' : 'Notes can’t be saved – the database is not connected'}" ${db ? '' : 'disabled'}>${esc(ta ?? notes[t.id] ?? '')}</textarea>
+    <div class="acts"><button class="pri small" id="noteSave" data-tool="${esc(t.id)}" ${db ? '' : 'disabled'}>Save notes</button>${t.id === 'bitwarden' ? '<span class="note">No passwords here, please.</span>' : ''}</div>
+   </div>
+  </div>`;
+  if (ta !== null) fld('#noteTxt').focus();
+}
+$('#v-tool').addEventListener('click', e => {
+  const c = closest(e, '[data-copy]');
+  if (c?.dataset.copy) { copy(c.dataset.copy); return; }
+  const s = closest(e, '#noteSave');
+  if (s?.dataset.tool) {
+    const id = s.dataset.tool, text = fld('#noteTxt').value;
+    void save('notes/' + id, { id, text }).then(ok => { if (ok) notes[id] = text; });
+  }
+});
+
+/* ---------- light / dark toggle: Auto follows the device ---------- */
+type Theme = 'auto' | 'light' | 'dark';
+const THEME_NEXT: Record<Theme, Theme> = { auto: 'light', light: 'dark', dark: 'auto' };
+const THEME_LABEL: Record<Theme, string> = { auto: 'Auto', light: 'Light', dark: 'Dark' };
+const THEME_ICON: Record<Theme, string> = { auto: 'auto', light: 'sun', dark: 'moon' };
+function getTheme(): Theme {
+  const t = document.documentElement.dataset.theme;
+  return t === 'light' || t === 'dark' ? t : 'auto';
+}
+function setTheme(t: Theme): void {
+  if (t === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = t;
+  try { if (t === 'auto') localStorage.removeItem('theme'); else localStorage.setItem('theme', t); } catch { /* private mode */ }
+  const b = $('#themeBtn');
+  b.innerHTML = icon(THEME_ICON[t]) + `<span>${THEME_LABEL[t]}</span>`;
+  const note = t === 'auto' ? 'following your device' : t + ' mode';
+  b.title = `Theme: ${note}. Tap to switch to ${THEME_LABEL[THEME_NEXT[t]]}.`;
+  b.setAttribute('aria-label', `Theme: ${note}. Switch to ${THEME_LABEL[THEME_NEXT[t]]}`);
+}
+$('#themeBtn').onclick = () => { setTheme(THEME_NEXT[getTheme()]); toast('Theme: ' + THEME_LABEL[getTheme()]); };
+setTheme(getTheme());
+$('#heroLogo').innerHTML = logo('logo big');
 $('#linkcols').addEventListener('click', e => {
   const id = closest(e, '[data-dl]')?.dataset.dl;
   if (id && db) db.doc('links/' + id).delete().then(() => toast('Link removed'), () => toast('Could not remove'));
@@ -605,7 +829,7 @@ $<HTMLFormElement>('#lform').addEventListener('submit', e => {
   url = url.replace(/^http:/, 'https:');
   const id = 'L' + Date.now().toString(36);
   const link: LinkItem = { id, title: fld('#l_title').value.trim(), url, group: fld('#l_group').value };
-  void save('links/' + id, link).then(ok => ok && $<HTMLFormElement>('#lform').reset());
+  void save('links/' + id, link).then(ok => { if (ok) { $<HTMLFormElement>('#lform').reset(); rGroup = ''; } });
 });
 
 /* ---------- comms editor ---------- */
@@ -772,24 +996,33 @@ $('#q').addEventListener('input', renderReg);
 for (const s of ['#t_color', '#a_color']) $(s).innerHTML = PAL.map(([c, n]) => `<option value="${c}">${n}</option>`).join('');
 
 /* ---------- routing ---------- */
-const ROUTES = ['calendar', 'todo', 'register', 'templates', 'links', 'info'];
+const ROUTES = ['home', 'tool', 'calendar', 'todo', 'register', 'templates', 'links', 'info'];
 function go(): void {
   const h = location.hash.slice(1);
-  route = ROUTES.includes(h) ? h : 'calendar';
-  for (const r of ROUTES) $('#v-' + r).classList.toggle('hide', r !== route);
-  $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.r === route));
+  route = h.startsWith('tool/') ? h : ROUTES.includes(h) ? h : 'home';
+  const view = route.split('/')[0];
+  for (const r of ROUTES) $('#v-' + r).classList.toggle('hide', r !== view);
+  $$('#nav a').forEach(a => {
+    const on = a.dataset.r === view;
+    a.classList.toggle('on', on);
+    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  if (view === 'calendar') { weekScrolled = false; renderCal(); }
+  if (view === 'home') renderHome();
+  renderTool();
+  scrollTo(0, 0);
 }
 addEventListener('hashchange', go);
 
 function renderAll(): void {
-  renderCal(); renderTodo(); renderReg(); renderTpls(); renderLinks();
+  renderCal(); renderTodo(); renderReg(); renderTpls(); renderLinks(); renderHome(); renderTool(); renderTasks();
   if (!$('#tov').classList.contains('hide')) renderTeachers();
 }
 $('#hols').innerHTML = HOL.filter(h => h[0] >= '2027').map(([d, n]) => `<b>${esc(short(d))}</b><span>${esc(n)}</span>`).join('');
 
 /* ---------- data ---------- */
 async function save(path: string, data: unknown, quiet = false): Promise<boolean> {
-  if (!db) { toast('Not saved – open this page signed in to Claude'); return false; }
+  if (!db) { toast('Not saved – the database is not connected'); return false; }
   try {
     await db.doc(path).set(data);
     if (!quiet) toast('Saved');
@@ -803,8 +1036,13 @@ go();
 renderAll();
 const loadTimer = setTimeout(() => { if (!loaded) $('#sync').textContent = 'Saved data is taking a while…'; }, 10000);
 void (async () => {
-  db = (await window.claude?.use?.('db')) ?? null;
-  if (!db) { clearTimeout(loadTimer); $('#sync').textContent = 'Viewing only – sign in to save'; return; }
+  db = supabaseDb() ?? (await window.claude?.use?.('db')) ?? null;
+  if (!db) {
+    clearTimeout(loadTimer); $('#sync').textContent = 'Not connected – changes stay on this device';
+    try { tasks = JSON.parse(localStorage.getItem(TK_LS) || '[]') as Task[]; } catch { tasks = []; }
+    renderTasks();
+    return;
+  }
   const conn = db;
   const sub = <T>(col: string, fn: (a: T[]) => void): void => {
     conn.collection(col).onSnapshot(s => {
@@ -819,6 +1057,8 @@ void (async () => {
   sub<Comm>('comms', a => { comms = a; });
   sub<Template>('templates', a => { tpls = a.sort((x, y) => (x.id < y.id ? -1 : 1)); });
   sub<LinkItem>('links', a => { links = a; });
+  sub<Task>('tasks', a => { tasks = a; });
+  sub<{ id: string; text?: string }>('notes', a => { notes = Object.fromEntries(a.map(n => [n.id, n.text || ''])); });
   sub<Calendar>('calendars', a => { cals = byName(a); });
   sub<CalEvent>('events', a => { events = a; });
   sub<Booking>('bookings', a => { bookings = a; });
