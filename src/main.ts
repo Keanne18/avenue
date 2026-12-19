@@ -224,7 +224,7 @@ function renderWeek(by: Record<string, CalItem[]>, n: number): void {
 }
 
 /* ---------- day panel & chooser ---------- */
-function openDay(s: string): void {
+function openDay(s: string, anchor?: HTMLElement): void {
   const list = items().filter(x => x.d === s && x.src !== 'h').sort((a, b) => toMin(a.start) - toMin(b.start));
   $('#dTitle').textContent = nice(s);
   $('#dAdd').dataset.d = s;
@@ -234,6 +234,7 @@ function openDay(s: string): void {
       : `<div class="row"><span class="pill" style="--c:${esc(x.color)}">${x.start ? esc(fmtT(x.start)) : 'All day'}</span><div class="t"${openAttr(x)}>${esc(x.title)}<small>${x.start ? esc(fmtT(x.start) + ' – ' + fmtT(x.end)) : ''}${x.sub ? ' · ' + esc(x.sub) : ''}</small></div></div>`).join('')
       : '<p class="note">Nothing on this day yet.</p>');
   showOv('#dov');
+  floatNear($('#dov .sheet'), anchor);
 }
 function chooser(date: string, time: string): void {
   $('#cTitle').textContent = 'Add on ' + nice(date) + (time ? ' at ' + fmtT(time) : '');
@@ -1379,6 +1380,17 @@ function openPop(p: PopAt, anchor: HTMLElement): void {
   pop.style.left = left + 'px';
   pop.style.top = Math.max(10, Math.min(innerHeight - h - 10, r.top - 20)) + 'px';
 }
+/** Place a floating card beside an element (phones: CSS shows it as a bottom sheet instead). */
+function floatNear(card: HTMLElement, anchor?: HTMLElement): void {
+  card.style.left = card.style.top = '';
+  if (!anchor || innerWidth <= 600) return;
+  const r = anchor.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight;
+  let left = r.right + 10;
+  if (left + w > innerWidth - 10) left = r.left - w - 10;
+  if (left < 10) left = Math.max(10, Math.min(innerWidth - w - 10, r.left));
+  card.style.left = left + 'px';
+  card.style.top = Math.max(10, Math.min(innerHeight - h - 10, r.top)) + 'px';
+}
 function closePop(): void { popAt = null; $('#pop').classList.add('hide'); }
 $('#pop').addEventListener('click', async e => {
   const p = popAt;
@@ -1452,7 +1464,7 @@ document.addEventListener('click', e => {
   const ad = closest(e, '[data-allday]');
   if (ad?.dataset.d && target === ad) { chooser(ad.dataset.d, ''); return; }
   const day = closest(e, '.day');
-  if (day?.dataset.d) { openDay(day.dataset.d); return; }
+  if (day?.dataset.d) { openDay(day.dataset.d, day); return; }
   if (closest(e, '[data-add]')) openEdit(null, TODAY);
   if (target.id === 'openTeachers') { resetTeacherForm(); showOv('#tov'); }
   const dc = target.dataset?.delcal;

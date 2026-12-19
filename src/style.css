@@ -382,3 +382,10 @@ button.ghost{background:transparent;border:1px solid var(--line)}
 @media(max-width:600px){.pop{left:0!important;right:0;top:auto!important;bottom:0;width:100%;max-height:80vh;border-radius:22px 22px 0 0;padding-bottom:28px}}
 .ov.c.wide .sheet{width:min(880px,100%)}
 @media(max-width:600px){.ov.c{padding:0}.ov.c .sheet{max-height:100vh;height:100%;border-radius:0}}
+/* floating day card */
+.ov.float{background:transparent;display:block}
+.ov.float .sheet{position:fixed;left:max(10px,calc(50% - 210px));top:15vh;width:min(420px,calc(100vw - 20px));height:auto;max-height:min(560px,calc(100vh - 20px));padding:14px 18px 18px;border-radius:22px;background:var(--card);border:1px solid var(--line);box-shadow:0 24px 60px -16px rgba(10,18,30,.45),0 4px 14px rgba(10,18,30,.12);animation:popin .14s ease-out}
+.ov.float .sh{position:static;background:none;padding:0 0 6px;margin-bottom:6px}
+.ov.float .sh h2{font-size:20px;flex:1}
+.ov.float #dList{border:0;box-shadow:none;padding:0;background:none}
+@media(max-width:600px){.ov.float{background:rgba(10,18,30,.35)}.ov.float .sheet{left:0!important;right:0;top:auto!important;bottom:0;width:100%;max-height:80vh;border-radius:22px 22px 0 0;padding-bottom:28px}}
