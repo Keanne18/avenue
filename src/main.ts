@@ -1269,6 +1269,7 @@ $$('.ov').forEach(o => o.addEventListener('click', e => {
 }));
 addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
+  if (popAt) { closePop(); return; }
   $$('.ov').forEach(o => o.classList.add('hide'));
   editing = null;
   form = null;
@@ -1310,16 +1311,128 @@ $('#cpS').onclick = () => copy(fld('#f_subject').value);
 $('#cpB').onclick = () => copy(fld('#f_body').value);
 $('#cpP').onclick = () => copy(fld('#f_bandPost').value);
 
+/* ---------- event pop-up card (like Google Calendar) ---------- */
+type PopAt = { s: string; id: string; k?: Kind; d?: string };
+let popAt: PopAt | null = null;
+const ICON = {
+  edit: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+  del: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>',
+  mail: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
+  x: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+};
+const popPath = (p: PopAt): string => ({ m: 'comms/', b: 'bookings/', e: 'events/' } as Record<string, string>)[p.s] + p.id;
+const popObj = (p: PopAt): Comm | Booking | CalEvent | undefined =>
+  p.s === 'm' ? comms.find(c => c.id === p.id) : p.s === 'b' ? bookings.find(b => b.id === p.id) : events.find(x => x.id === p.id);
+const pRow = (icon: string, html: string): string => (html ? `<div class="prow"><span class="pic">${icon}</span><div>${html}</div></div>` : '');
+const dateRange = (a?: string, b?: string): string => esc(nice(a)) + (b && b > (a || '') ? ' – ' + esc(nice(b)) : '');
+function renderPop(): void {
+  const p = popAt;
+  const o = p && popObj(p);
+  if (!p || !o) { closePop(); return; }
+  const lab = labelOf(o.label);
+  let title = '', when = '', body = '', color = lab?.color || '#477DA8', mail = false;
+  if (p.s === 'm') {
+    const c = o as Comm;
+    title = c.title;
+    color = lab?.color || KC.ev;
+    when = p.k && p.k !== 'ev' ? `<b>${esc(KL[p.k])}</b> · ${esc(nice(p.d))}` : c.eventDate ? dateRange(c.eventDate, c.eventEnd) : esc(c.eventNote || 'Date TBC');
+    if (p.k && p.k !== 'ev' && c.eventDate) when += `<small>Event: ${dateRange(c.eventDate, c.eventEnd)}</small>`;
+    body += pRow('👥', [c.audience, c.channel, c.band].filter(Boolean).map(esc).join(' · '));
+    const steps = KINDS.slice(1).filter(([k, , f]) => c[f] || k === 'due' && c.deadline).map(([k, l, f]) =>
+      `<label class="pstep${p.k === k ? ' cur' : ''}" style="--c:${KC[k]}"><input type="checkbox" data-tick="${esc(c.id)}|${k}" ${c.done?.[k as DoneKind] ? 'checked' : ''}><span>${esc(l)}</span><em>${esc(c[f] ? short(c[f]) : c.deadline || '')}</em></label>`).join('');
+    body += pRow('🗓', steps ? `<div class="psteps">${steps}</div>` : '');
+    body += pRow('✉', c.subject ? `<b>${esc(c.subject)}</b>` : '');
+    mail = !!(c.subject || c.body);
+    body += pRow('📝', c.notes ? esc(c.notes).replace(/\n/g, '<br>') : '');
+  } else if (p.s === 'b') {
+    const b = o as Booking, t = teacherOf(b.teacher);
+    const mins = toMin(b.end) - toMin(b.start);
+    title = (t?.name || b.teacherName || 'Teacher') + ' · ' + (b.student || 'Private lesson');
+    color = lab?.color || t?.color || '#5FA8A0';
+    when = `${esc(nice(b.date))} · ${esc(fmtT(b.start))} – ${esc(fmtT(b.end))}<small>${esc(durText(mins))}${b.rate !== '' ? ' · ' + esc(money(mins / 60 * +b.rate)) : ''}</small>`;
+    body += pRow('📍', esc(b.studio || ''));
+    body += pRow('✔', `${esc(b.status)}`);
+    body += pRow('📝', b.notes ? esc(b.notes).replace(/\n/g, '<br>') : '');
+  } else {
+    const ev = o as CalEvent, cal = calOf(ev.cal);
+    title = ev.title;
+    color = lab?.color || cal?.color || '#477DA8';
+    when = dateRange(ev.date, ev.endDate) + (ev.start && !ev.allDay ? ` · ${esc(fmtT(ev.start))}${ev.end ? ' – ' + esc(fmtT(ev.end)) : ''}` : '');
+    body += pRow('📅', esc(cal?.name || ''));
+    body += pRow('📝', ev.notes ? esc(ev.notes).replace(/\n/g, '<br>') : '');
+  }
+  const labs = `<div class="plabs"><span class="plabt">Status</span><button data-plab="" class="${!lab ? 'on' : ''}" style="--c:var(--mut)">Default</button>${labels.map(l =>
+    `<button data-plab="${esc(l.id)}" class="${lab?.id === l.id ? 'on' : ''}" style="--c:${esc(l.color)}"><i></i>${esc(l.name)}</button>`).join('')}<button data-lpedit class="pedit">✎ Edit labels</button></div>`;
+  $('#pop').innerHTML = `<div class="ptools"><button data-pe aria-label="Edit" title="Edit">${ICON.edit}</button><button data-pd aria-label="Delete" title="Delete">${ICON.del}</button>${mail ? `<button data-pm aria-label="Copy email" title="Copy email (subject + body)">${ICON.mail}</button>` : ''}<button data-px aria-label="Close" title="Close">${ICON.x}</button></div>
+  <div class="ptitle"><i style="background:${esc(color)}"></i><div><h3>${esc(title)}</h3><p>${when}</p></div></div>${body}${labs}`;
+}
+function openPop(p: PopAt, anchor: HTMLElement): void {
+  popAt = p;
+  const pop = $('#pop');
+  renderPop();
+  pop.classList.remove('hide');
+  if (innerWidth <= 600) { pop.style.left = pop.style.top = ''; return; } // phones: CSS shows it as a bottom sheet
+  const r = anchor.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  let left = r.right + 10;
+  if (left + w > innerWidth - 10) left = r.left - w - 10;
+  if (left < 10) left = Math.max(10, Math.min(innerWidth - w - 10, r.left));
+  pop.style.left = left + 'px';
+  pop.style.top = Math.max(10, Math.min(innerHeight - h - 10, r.top - 20)) + 'px';
+}
+function closePop(): void { popAt = null; $('#pop').classList.add('hide'); }
+$('#pop').addEventListener('click', async e => {
+  const p = popAt;
+  if (!p) return;
+  if (closest(e, '[data-px]')) { closePop(); return; }
+  if (closest(e, '[data-pe]')) {
+    closePop(); hideOv('#dov');
+    if (p.s === 'm') openEdit(p.id); else if (p.s === 'b') openBooking(p.id); else openEvent(p.id);
+    return;
+  }
+  if (closest(e, '[data-pm]')) {
+    const c = comms.find(x => x.id === p.id);
+    if (c) copy((c.subject ? c.subject + '\n\n' : '') + (c.body || ''));
+    return;
+  }
+  const del = closest(e, '[data-pd]');
+  if (del) {
+    if (del.dataset.arm !== '1') {
+      del.dataset.arm = '1'; del.classList.add('arm'); del.title = 'Click again to delete';
+      toast('Click the bin again to delete');
+      setTimeout(() => { del.dataset.arm = ''; del.classList.remove('arm'); }, 4000);
+      return;
+    }
+    if (!db) return;
+    try { await db.doc(popPath(p)).delete(); toast('Deleted'); closePop(); } catch { toast('Could not delete'); }
+    return;
+  }
+  const pl = closest(e, '[data-plab]');
+  if (pl) {
+    const o = popObj(p);
+    if (!o) return;
+    const lab = pl.dataset.plab || '';
+    if (lab === (o.label || '')) return;
+    await save(popPath(p), { ...o, label: lab }, true);
+    renderPop();
+  }
+});
+addEventListener('resize', () => { if (popAt && innerWidth > 600) closePop(); });
+
 /* ---------- clicks ---------- */
 document.addEventListener('click', e => {
   const target = e.target as HTMLElement;
+  // Check the click's path, not e.target: the card may have been redrawn (target detached) by a save during this click.
+  const inPop = e.composedPath().includes($('#pop'));
+  if (popAt && !inPop && !closest(e, '[data-o]') && !closest(e, '#lbov')) closePop();
+  if (inPop) return;
   if (closest(e, '.ov .sheet') && !closest(e, '#dList')) return;
   const o = closest(e, '[data-o]');
   if (o?.dataset.o) {
     const [s, id] = o.dataset.o.split('|');
     e.stopPropagation();
-    hideOv('#dov');
-    if (s === 'm') openEdit(id); else if (s === 'b') openBooking(id); else if (s === 'e') openEvent(id);
+    const k = o.closest<HTMLElement>('[data-drag]')?.dataset.drag;
+    const info = k ? JSON.parse(k) as { k?: Kind; d?: string } : {};
+    openPop({ s, id, k: info.k || undefined, d: info.d }, o);
     return;
   }
   const r = closest(e, '[data-id]');
@@ -1411,6 +1524,7 @@ addEventListener('hashchange', go);
 function renderAll(): void {
   renderCal(); renderTodo(); renderReg(); renderTpls(); renderLinks(); renderHome(); renderTool(); renderTasks();
   if (!$('#tov').classList.contains('hide')) renderTeachers();
+  if (popAt) renderPop();
 }
 $('#hols').innerHTML = HOL.filter(h => h[0] >= '2027').map(([d, n]) => `<b>${esc(short(d))}</b><span>${esc(n)}</span>`).join('');
 
