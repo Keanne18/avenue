@@ -380,3 +380,5 @@ button.ghost{background:transparent;border:1px solid var(--line)}
 .plabs button.on{background:color-mix(in srgb,var(--c) 18%,var(--card));border-color:var(--c);font-weight:600}
 .plabs .pedit{border-style:dashed;color:var(--blue)}
 @media(max-width:600px){.pop{left:0!important;right:0;top:auto!important;bottom:0;width:100%;max-height:80vh;border-radius:22px 22px 0 0;padding-bottom:28px}}
+.ov.c.wide .sheet{width:min(880px,100%)}
+@media(max-width:600px){.ov.c{padding:0}.ov.c .sheet{max-height:100vh;height:100%;border-radius:0}}

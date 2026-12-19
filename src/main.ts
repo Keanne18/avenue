@@ -263,7 +263,7 @@ $('#cPick').addEventListener('click', e => {
 function rowHTML(x: { d: string; k: Kind; c?: Comm }): string {
   const c = x.c;
   if (!c) return '';
-  return `<div class="row"><input type="checkbox" data-tick="${esc(c.id)}|${x.k}" ${isDone({ d: x.d, k: x.k, c }) ? 'checked' : ''} aria-label="Mark done"><span class="pill k-${x.k}">${esc(KL[x.k])}</span><div class="t" data-id="${esc(c.id)}">${esc(c.title)}<small>${x.k !== 'ev' && c.eventDate ? 'Event ' + esc(short(c.eventDate)) + ' · ' : ''}${esc(c.audience || '')}${c.subject ? ' · “' + esc(c.subject) + '”' : ''}</small></div></div>`;
+  return `<div class="row"><input type="checkbox" data-tick="${esc(c.id)}|${x.k}" ${isDone({ d: x.d, k: x.k, c }) ? 'checked' : ''} aria-label="Mark done"><span class="pill k-${x.k}">${esc(KL[x.k])}</span><div class="t" data-id="${esc(c.id)}" data-mk="${x.k}|${x.d}">${esc(c.title)}<small>${x.k !== 'ev' && c.eventDate ? 'Event ' + esc(short(c.eventDate)) + ' · ' : ''}${esc(c.audience || '')}${c.subject ? ' · “' + esc(c.subject) + '”' : ''}</small></div></div>`;
 }
 
 /* ---------- bookings ---------- */
@@ -1423,7 +1423,7 @@ document.addEventListener('click', e => {
   const target = e.target as HTMLElement;
   // Check the click's path, not e.target: the card may have been redrawn (target detached) by a save during this click.
   const inPop = e.composedPath().includes($('#pop'));
-  if (popAt && !inPop && !closest(e, '[data-o]') && !closest(e, '#lbov')) closePop();
+  if (popAt && !inPop && !closest(e, '[data-o]') && !closest(e, '[data-id]') && !closest(e, '#lbov')) closePop();
   if (inPop) return;
   if (closest(e, '.ov .sheet') && !closest(e, '#dList')) return;
   const o = closest(e, '[data-o]');
@@ -1436,7 +1436,11 @@ document.addEventListener('click', e => {
     return;
   }
   const r = closest(e, '[data-id]');
-  if (r?.dataset.id && !target.matches('input')) { openEdit(r.dataset.id); return; }
+  if (r?.dataset.id && !target.matches('input')) {
+    const [k, d] = (r.dataset.mk || '').split('|');
+    openPop({ s: 'm', id: r.dataset.id, k: (k || undefined) as Kind | undefined, d: d || undefined }, r);
+    return;
+  }
   const mini = closest(e, '[data-mini]');
   if (mini?.dataset.mini) { cur = mini.dataset.mini; miniYm = cur.slice(0, 7); renderCal(); return; }
   const col = closest(e, '.col');
