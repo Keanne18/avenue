@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Avenue | Studio HQ</title>
+<meta name="claude:search" content="A VA hub for a dance studio: a Google Calendar-style communications calendar showing events, public holidays and when to draft and send emails, BAND posts and follow-ups. Each event holds its subject line, email template and BAND post with copy buttons. A sidebar of calendars with checkboxes, week and day time views, drag-and-drop, and a studio bookings calendar for teachers' private lessons with rates and double-booking checks. Also has a this-week to-do list, a register of all communications, reusable templates and quick links. Navy and pink studio colours.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+</head>
+<body>
+
+<header>
+ <div class="wrap">
+  <div class="brand"><h1>The Avenue <span>·</span> Studio HQ</h1><p>Family comms calendar, templates and links for The Avenue Performance Studio</p></div>
+  <div class="sync" id="sync">Loading saved data…</div>
+  <div id="quick" aria-label="Quick launch"></div>
+  <nav id="nav">
+   <a href="#calendar" data-r="calendar">Calendar</a>
+   <a href="#todo" data-r="todo">To-do</a>
+   <a href="#register" data-r="register">All comms</a>
+   <a href="#templates" data-r="templates">Templates</a>
+   <a href="#links" data-r="links">Links</a>
+   <a href="#info" data-r="info">Studio info</a>
+  </nav>
+ </div>
+</header>
+
+<main class="wrap" style="max-width:1500px">
+<section id="v-calendar">
+ <div class="calwrap">
+  <aside class="side" id="side">
+   <button class="create" id="addBtn"><b>+</b>Create</button>
+   <div class="mini"><h4><span id="miniL"></span><span><button id="miniP" aria-label="Previous month">‹</button><button id="miniN" aria-label="Next month">›</button></span></h4><div class="mg" id="mini"></div></div>
+   <div class="cals"><h4>My calendars <button id="addCal" aria-label="Add a calendar">+</button></h4><div id="myCals"></div></div>
+   <div class="cals"><h4>Other calendars</h4><div id="otherCals"></div></div>
+  </aside>
+  <div>
+   <div class="top">
+    <button id="sideT" aria-label="Show calendars">☰</button>
+    <button id="tdy">Today</button>
+    <button id="prev" aria-label="Previous">‹</button>
+    <button id="next" aria-label="Next">›</button>
+    <h2 id="mlabel">Month</h2>
+    <select id="view" aria-label="View"><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option></select>
+   </div>
+   <div id="calv"></div>
+   <p class="note">Click a day or time to add something. Drag an event to move it to another day or time (on a computer).</p>
+  </div>
+ </div>
+</section>
+
+<section id="v-todo" class="hide">
+ <div class="bar"><h2>What to do next</h2><button class="pri" data-add>+ New event</button></div>
+ <div class="cols">
+  <div class="card"><h3 class="late">Overdue – not ticked off</h3><div id="overdue"></div></div>
+  <div class="card"><h3>Today and the next 14 days</h3><div id="soon"></div></div>
+  <div class="card"><h3>Needs a date (TBC)</h3><p class="note">Events still waiting on Sophie or Trello. Open one to add dates.</p><div id="tbc"></div></div>
+ </div>
+</section>
+
+<section id="v-register" class="hide">
+ <div class="bar"><h2>All communications</h2><input id="q" placeholder="Search events, audience, status…" style="max-width:320px"><button class="pri" data-add>+ New event</button></div>
+ <table class="stack"><thead><tr><th>ID</th><th>Event / communication</th><th>Event date</th><th>Send</th><th>Audience</th><th>Status</th></tr></thead><tbody id="reg"></tbody></table>
+</section>
+
+<section id="v-templates" class="hide">
+ <div class="bar"><h2>Email & BAND templates</h2></div>
+ <p class="note">Starter drafts – edit the wording to match Sophie's past DSP emails, then Save. Text in {curly brackets} is what you swap out.</p>
+ <div class="cols" id="tpls"></div>
+</section>
+
+<section id="v-links" class="hide">
+ <div class="bar"><h2>Links & resources</h2></div>
+ <div class="cols" id="linkcols"></div>
+ <div class="card" style="margin-top:16px;max-width:720px"><h3>Add a link</h3>
+  <form id="lform" class="cols" style="gap:8px">
+   <input id="l_title" placeholder="Name (e.g. Dance Studio Pro login)" required>
+   <input id="l_url" placeholder="https://…" required>
+   <select id="l_group"><option>My tools</option><option>Studio documents</option><option>Studio website</option><option>Other</option></select>
+   <button class="pri">Save link</button>
+  </form></div>
+</section>
+
+<section id="v-info" class="hide">
+ <div class="bar"><h2>Studio info</h2></div>
+ <div class="cols">
+  <div class="card"><h3>The Avenue Performance Studio</h3><div class="kv">
+   <b>Loftus</b><span>131 Loftus Ave, Loftus NSW 2232</span>
+   <b>Yarrawarrah</b><span>Cnr Old Bush Road & Laurina Avenue, Yarrawarrah NSW 2233</span>
+   <b>Phone</b><span>0485 013 723</span>
+   <b>Classes</b><span>Ballet, Jazz, Tap, Hip Hop, Acro, Theatre. Preschool: Ready Set Dance, Ballet, Move, Acro, Grownup and Me. Performance & extension teams, adults, privates, holiday workshops.</span>
+   <b>Client</b><span>Sophie Stewart</span>
+  </div></div>
+  <div class="card"><h3>Sophie's comms rules</h3><ol class="rules">
+   <li><b>Events:</b> at least 2 weeks' notice, plus a reminder 3–5 days before.</li>
+   <li><b>Payments:</b> at least 4 weeks' notice before any tuition, levy or costume deadline.</li>
+   <li><b>Target it:</b> send only to the groups it's for (Preschool, Recreational, Performance Teams, School Pick-Up).</li>
+   <li><b>Check dates:</b> double-check every day/date pairing before sending in DSP.</li>
+  </ol></div>
+  <div class="card"><h3>2027 key dates</h3><div class="kv">
+   <b>11 Jan</b><span>Preschool / Ready Set classes resume</span>
+   <b>18 Jan</b><span>Regular classes commence</span>
+   <b>4 Feb</b><span>Performance Team Zoom, 7:00 PM</span>
+   <b>16–21 Feb</b><span>Bring a Friend Week</span>
+   <b>21 Feb</b><span>Kid Crew auditions</span>
+   <b>7 Mar</b><span>Green & Gold Disco</span>
+   <b>29–30 May</b><span>EBSDN West HQ</span>
+   <b>24 Jul</b><span>EBSDN Engadine</span>
+   <b>11 Sep</b><span>Live Dream Dance</span>
+   <b>16–17 Oct</b><span>EBSDN Berkley</span>
+   <b>12 Dec</b><span>End-of-Year Concert "Land Down Under", Inaburra PAC, Bangor</span>
+  </div></div>
+  <div class="card"><h3>School Pick-Up terms ($9)</h3><div class="kv">
+   <b>Term 1</b><span>1 Feb – 9 Apr</span><b>Term 2</b><span>27 Apr – 2 Jul</span><b>Term 3</b><span>20 Jul – 24 Sep</span><b>Term 4</b><span>12 Oct – 17 Dec</span>
+  </div></div>
+  <div class="card"><h3>NSW public holidays 2027</h3><div class="kv" id="hols"></div></div>
+ </div>
+</section>
+</main>
+
+<div class="ov hide" id="ov"><div class="sheet" id="sheet" role="dialog" aria-modal="true">
+ <div class="sh"><h2 id="mTitle">Event</h2><button id="mSave" class="pri">Save</button><button id="mClose" aria-label="Close">✕</button></div>
+ <div class="sec"><h3>Event</h3>
+  <div class="fg">
+   <div style="grid-column:1/-1"><label for="f_title">Event / communication</label><input id="f_title" placeholder="e.g. Happy New Year greeting"></div>
+   <div><label for="f_eventDate">Event date</label><input type="date" id="f_eventDate"></div>
+   <div><label for="f_eventEnd">End date (if multi-day)</label><input type="date" id="f_eventEnd"></div>
+   <div><label for="f_eventNote">Date note / TBC</label><input id="f_eventNote" placeholder="e.g. TBC – waiting on Trello"></div>
+   <div><label for="f_audience">Audience</label><input id="f_audience" list="audl"></div>
+   <div><label for="f_channel">Channel</label><input id="f_channel" list="chl"></div>
+   <div><label for="f_band">BAND group</label><input id="f_band" list="bandl"></div>
+   <div><label for="f_status">Status</label><input id="f_status" list="stl"></div>
+  </div></div>
+ <div class="sec"><h3>Comms schedule</h3>
+  <div class="acts" style="margin:0 0 12px">
+   <button class="small" id="r2">2-week event rule</button>
+   <button class="small" id="r4">4-week payment rule</button>
+   <span style="display:flex;gap:6px;align-items:center;font-size:13px">Send <input id="rn" type="number" min="1" value="4" style="width:70px"> days before <button class="small" id="rc">Apply</button></span>
+  </div>
+  <div class="fg">
+   <div><label for="f_prepDate">Draft email by</label><input type="date" id="f_prepDate"><label class="dn"><input type="checkbox" id="d_prep">Done</label></div>
+   <div><label for="f_sendDate">Send email (DSP)</label><input type="date" id="f_sendDate"><label class="dn"><input type="checkbox" id="d_send">Sent</label></div>
+   <div><label for="f_bandDate">BAND post</label><input type="date" id="f_bandDate"><label class="dn"><input type="checkbox" id="d_band">Posted</label></div>
+   <div><label for="f_followDate">Follow-up reminder</label><input type="date" id="f_followDate"><label class="dn"><input type="checkbox" id="d_fol">Done</label></div>
+   <div><label for="f_dueDate">Payment / response due</label><input type="date" id="f_dueDate"><label class="dn"><input type="checkbox" id="d_due">Closed</label></div>
+   <div><label for="f_deadline">Deadline note</label><input id="f_deadline" placeholder="e.g. Ticket deadline TBC"></div>
+  </div>
+  <p class="note" style="margin:8px 0 0">2-week rule: draft 16 days before, send + BAND 14 days before, follow-up 4 days before. 4-week rule counts back from the due date.</p>
+ </div>
+ <div class="sec"><h3>Email <button class="small" id="cpS">Copy subject</button><button class="small" id="cpB">Copy email</button></h3>
+  <div class="fg" style="margin-bottom:10px"><div><label for="f_template">Template</label><select id="f_template"></select></div><div style="align-self:end"><button class="small" id="useT">Fill from template</button></div></div>
+  <label for="f_subject">Subject line</label><input id="f_subject" style="margin-bottom:10px">
+  <label for="f_body">Email body</label><textarea id="f_body" rows="12"></textarea>
+ </div>
+ <div class="sec"><h3>BAND post <button class="small" id="cpP">Copy post</button></h3>
+  <textarea id="f_bandPost" rows="5" placeholder="Short, scannable version for BAND"></textarea>
+ </div>
+ <div class="sec"><h3>Notes</h3><textarea id="f_notes" rows="4"></textarea></div>
+ <button id="mDel" class="small" style="background:transparent;color:#c8506b">Delete this event</button>
+</div></div>
+
+<div class="ov hide" id="dov"><div class="sheet"><div class="sh"><h2 id="dTitle">Day</h2><button class="pri" id="dAdd">+ Add event</button><button id="dClose" aria-label="Close">✕</button></div><div id="dList" class="card"></div></div></div>
+
+<div class="ov c hide" id="cov"><div class="sheet" role="dialog" aria-modal="true">
+ <div class="sh"><h2 id="cTitle">Add to calendar</h2><button data-close aria-label="Close">✕</button></div>
+ <div class="pick" id="cPick"></div>
+</div></div>
+
+<div class="ov c hide" id="bov"><div class="sheet" role="dialog" aria-modal="true">
+ <div class="sh"><h2 id="bTitle">Studio booking</h2><button class="pri" id="bSave">Save</button><button data-close aria-label="Close">✕</button></div>
+ <div class="fg">
+  <div><label for="b_teacher">Teacher</label><select id="b_teacher"></select></div>
+  <div><label for="b_student">Student(s)</label><input id="b_student" placeholder="Student name"></div>
+  <div><label for="b_studio">Studio / room</label><input id="b_studio" list="studl" placeholder="Loftus"></div>
+  <div><label for="b_date">Date</label><input type="date" id="b_date"></div>
+  <div><label for="b_start">Start</label><input type="time" id="b_start" step="900"></div>
+  <div><label for="b_end">End</label><input type="time" id="b_end" step="900"></div>
+  <div><label for="b_rate">Rate per hour ($)</label><input type="number" id="b_rate" min="0" step="1"></div>
+  <div><label for="b_status">Status</label><select id="b_status"><option>Booked</option><option>Tentative</option><option>Cancelled</option></select></div>
+  <div style="grid-column:1/-1"><label for="b_notes">Notes</label><textarea id="b_notes" rows="2"></textarea></div>
+ </div>
+ <div class="sum" id="bSum"></div>
+ <div class="warn hide" id="bWarn"></div>
+ <button id="bDel" class="small" style="background:transparent;color:#c8506b;margin-top:12px">Delete this booking</button>
+</div></div>
+
+<div class="ov c hide" id="tov"><div class="sheet" role="dialog" aria-modal="true">
+ <div class="sh"><h2>Teachers</h2><button data-close aria-label="Close">✕</button></div>
+ <div id="tList"></div>
+ <form id="tForm" class="fg" style="margin-top:12px">
+  <div><label for="t_name">Name</label><input id="t_name" required></div>
+  <div><label for="t_rate">Private lesson rate ($/hr)</label><input id="t_rate" type="number" min="0" step="1"></div>
+  <div><label for="t_color">Colour</label><select id="t_color"></select></div>
+  <div style="align-self:end"><button class="pri">Add teacher</button></div>
+ </form>
+</div></div>
+
+<div class="ov c hide" id="eov"><div class="sheet" role="dialog" aria-modal="true">
+ <div class="sh"><h2 id="eTitle">Event</h2><button class="pri" id="eSave">Save</button><button data-close aria-label="Close">✕</button></div>
+ <div class="fg">
+  <div style="grid-column:1/-1"><label for="e_title">Title</label><input id="e_title"></div>
+  <div><label for="e_cal">Calendar</label><select id="e_cal"></select></div>
+  <div><label for="e_date">Date</label><input type="date" id="e_date"></div>
+  <div><label for="e_endDate">End date (optional)</label><input type="date" id="e_endDate"></div>
+  <div style="align-self:end"><label class="dn" style="font-size:14px"><input type="checkbox" id="e_allDay">All day</label></div>
+  <div><label for="e_start">Start</label><input type="time" id="e_start" step="900"></div>
+  <div><label for="e_end">End</label><input type="time" id="e_end" step="900"></div>
+  <div style="grid-column:1/-1"><label for="e_notes">Notes</label><textarea id="e_notes" rows="3"></textarea></div>
+ </div>
+ <button id="eDel" class="small" style="background:transparent;color:#c8506b;margin-top:12px">Delete this event</button>
+</div></div>
+
+<div class="ov c hide" id="aov"><div class="sheet" role="dialog" aria-modal="true">
+ <div class="sh"><h2>New calendar</h2><button data-close aria-label="Close">✕</button></div>
+ <form id="aForm" class="fg">
+  <div><label for="a_name">Name</label><input id="a_name" required placeholder="e.g. Staff meetings"></div>
+  <div><label for="a_color">Colour</label><select id="a_color"></select></div>
+  <div style="align-self:end"><button class="pri">Create calendar</button></div>
+ </form>
+</div></div>
+<datalist id="studl"><option>Loftus</option><option>Yarrawarrah</option></datalist>
+
+<div id="toast" class="hide"></div>
+<datalist id="audl"><option>All Enrolled Families</option><option>Preschool Families</option><option>Preschool & Recreational</option><option>Performance Team Families</option><option>School Pick-Up Families</option><option>All Families & Community</option></datalist>
+<datalist id="chl"><option>DSP Email + BAND</option><option>DSP Email + BAND + SMS</option><option>DSP Email</option><option>BAND only</option><option>Outlook email</option></datalist>
+<datalist id="bandl"><option>All Studio Groups</option><option>Preschool / Recreational</option><option>Performance Teams</option><option>All Studio / Recreational</option><option>Recreational / Hip Hop</option></datalist>
+<datalist id="stl"><option>Draft</option><option>TBC – confirm with Sophie</option><option>Waiting for Sophie/Trello</option><option>Ready to send</option><option>Scheduled in DSP</option><option>Sent</option><option>Confirmed</option></datalist>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
