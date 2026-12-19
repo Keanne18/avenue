@@ -1464,7 +1464,11 @@ document.addEventListener('click', e => {
   const ad = closest(e, '[data-allday]');
   if (ad?.dataset.d && target === ad) { chooser(ad.dataset.d, ''); return; }
   const day = closest(e, '.day');
-  if (day?.dataset.d) { openDay(day.dataset.d, day); return; }
+  if (day?.dataset.d) {
+    // "+N more" (and phones, where events are tiny dots) show the day's list; otherwise go straight to "Add on …".
+    if (closest(e, '.more') || innerWidth <= 700) openDay(day.dataset.d, day); else chooser(day.dataset.d, '');
+    return;
+  }
   if (closest(e, '[data-add]')) openEdit(null, TODAY);
   if (target.id === 'openTeachers') { resetTeacherForm(); showOv('#tov'); }
   const dc = target.dataset?.delcal;
