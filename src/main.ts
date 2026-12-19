@@ -19,8 +19,9 @@ let events: CalEvent[] = [], bookings: Booking[] = [], teachers: Teacher[] = [];
 let db: Db | null = null, loaded = false;
 let cur = TODAY, view: View = 'month', miniYm = TODAY.slice(0, 7), route = 'home';
 let notes: Record<string, string> = {}, rGroup = '';
-interface Task { id: string; title: string; due?: string; notes?: string; done?: boolean; created: number }
-let tasks: Task[] = [], tkEdit = '', pending: Task[] = [];
+interface Task { id: string; title: string; due?: string; notes?: string; done?: boolean; created: number; group?: string }
+interface TGroup { id: string; name: string; color: string; order: number }
+let tasks: Task[] = [], groups: TGroup[] = [], tkEdit = '', pending: Task[] = [];
 let editing: Comm | null = null, form: FormState | null = null, drag: DragState | null = null;
 type SortKey = 'id' | 'title' | 'eventDate' | 'sendDate' | 'audience' | 'status';
 let sortK: SortKey = 'eventDate';
@@ -612,25 +613,58 @@ $('#rchips').addEventListener('click', e => {
   if (b) { rGroup = b.dataset.rg || ''; renderLinks(); }
 });
 
-/* ---------- task list ----------
+/* ---------- task list (grouped, like a board) ----------
    Saved to the shared database (Supabase) when connected; otherwise kept in this browser. */
-const TK_LS = 'studiohq.tasks';
+type TkCol = 'tasks' | 'taskGroups';
+const LS_KEY: Record<TkCol, string> = { tasks: 'studiohq.tasks', taskGroups: 'studiohq.taskGroups' };
+const DEF_GROUP = 'general';
+const G_COLORS = ['#D77BA9', '#A98BC5', '#477DA8', '#5FA8A0', '#E0B14C', '#C8506B', '#8FB6D6'];
 const tkLocal = (): boolean => !db;
-function tkStore(): void { try { localStorage.setItem(TK_LS, JSON.stringify(tasks)); } catch { toast('Could not save on this device'); } }
-async function putTasks(list: Task[]): Promise<boolean> {
+const tkGet = (c: TkCol): { id: string }[] => (c === 'tasks' ? tasks : groups);
+const tkSet = (c: TkCol, a: { id: string }[]): void => { if (c === 'tasks') tasks = a as Task[]; else groups = a as TGroup[]; };
+function tkLoadLocal(): void {
+  for (const c of ['tasks', 'taskGroups'] as TkCol[]) {
+    try { tkSet(c, JSON.parse(localStorage.getItem(LS_KEY[c]) || '[]')); } catch { tkSet(c, []); }
+  }
+}
+async function tkPut(c: TkCol, list: { id: string }[]): Promise<boolean> {
   if (tkLocal()) {
-    for (const t of list) { const i = tasks.findIndex(x => x.id === t.id); if (i >= 0) tasks[i] = t; else tasks.push(t); }
-    tkStore(); renderTasks(); return true;
+    const arr = [...tkGet(c)];
+    for (const t of list) { const i = arr.findIndex(x => x.id === t.id); if (i >= 0) arr[i] = t; else arr.push(t); }
+    tkSet(c, arr);
+    try { localStorage.setItem(LS_KEY[c], JSON.stringify(arr)); } catch { toast('Could not save on this device'); }
+    renderTasks(); return true;
   }
   const conn = db!;
-  try { await Promise.all(list.map(t => conn.doc('tasks/' + t.id).set(t))); return true; }
+  try { await Promise.all(list.map(t => conn.doc(c + '/' + t.id).set(t))); return true; }
   catch { toast('Could not save – try again'); return false; }
 }
-async function dropTasks(ids: string[]): Promise<void> {
-  if (tkLocal()) { tasks = tasks.filter(t => !ids.includes(t.id)); tkStore(); renderTasks(); return; }
+async function tkDrop(c: TkCol, ids: string[]): Promise<void> {
+  if (!ids.length) return;
+  if (tkLocal()) {
+    const arr = tkGet(c).filter(t => !ids.includes(t.id));
+    tkSet(c, arr);
+    try { localStorage.setItem(LS_KEY[c], JSON.stringify(arr)); } catch { /* ignore */ }
+    renderTasks(); return;
+  }
   const conn = db!;
-  try { await Promise.all(ids.map(id => conn.doc('tasks/' + id).delete())); } catch { toast('Could not remove – try again'); }
+  try { await Promise.all(ids.map(id => conn.doc(c + '/' + id).delete())); } catch { toast('Could not remove – try again'); }
 }
+const putTasks = (l: Task[]) => tkPut('tasks', l);
+
+/** Stored groups in order, plus the built-in "Tasks" group when it is needed. */
+function allGroups(): TGroup[] {
+  const gs = [...groups].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+  const known = new Set(gs.map(g => g.id));
+  if (!known.has(DEF_GROUP) && (!gs.length || tasks.some(t => !t.group || !known.has(t.group))))
+    gs.unshift({ id: DEF_GROUP, name: 'Tasks', color: G_COLORS[0], order: -1 });
+  return gs;
+}
+const groupOfTask = (t: Task): string => (t.group && groups.some(g => g.id === t.group) ? t.group : DEF_GROUP);
+const groupById = (id: string): TGroup => allGroups().find(g => g.id === id) || { id, name: 'Tasks', color: G_COLORS[0], order: -1 };
+let folded: string[] = [];
+try { folded = JSON.parse(localStorage.getItem('studiohq.folded') || '[]'); } catch { folded = []; }
+
 function dueTag(d?: string): string {
   if (!d) return '';
   const n = diffD(d, TODAY);
@@ -639,70 +673,185 @@ function dueTag(d?: string): string {
   return `<span class="due ${cls}">${esc(txt)}</span>`;
 }
 function taskRow(t: Task): string {
-  if (tkEdit === t.id) return `<form class="tk-row edit" data-tke="${esc(t.id)}">
-    <input name="title" value="${esc(t.title)}" aria-label="Task" required>
-    <input name="due" type="date" value="${esc(t.due || '')}" aria-label="Due date">
-    <input name="notes" value="${esc(t.notes || '')}" placeholder="Notes (optional)" aria-label="Notes">
+  if (tkEdit === t.id) {
+    const opts = allGroups().map(g => `<option value="${esc(g.id)}" ${g.id === groupOfTask(t) ? 'selected' : ''}>${esc(g.name)}</option>`).join('');
+    return `<form class="tk-row edit" data-tke="${esc(t.id)}">
+    <input name="title" value="${esc(t.title)}" aria-label="Task" required data-k="e:title">
+    <input name="due" type="date" value="${esc(t.due || '')}" aria-label="Due date" data-k="e:due">
+    <input name="notes" value="${esc(t.notes || '')}" placeholder="Notes (optional)" aria-label="Notes" data-k="e:notes">
+    <select name="group" aria-label="Group" data-k="e:group">${opts}</select>
     <div class="acts" style="margin:0"><button class="pri small">Save</button><button class="small" type="button" data-tkcancel>Cancel</button></div></form>`;
+  }
   return `<div class="tk-row${t.done ? ' done' : ''}">
     <input type="checkbox" data-tkdone="${esc(t.id)}" ${t.done ? 'checked' : ''} aria-label="Mark “${esc(t.title)}” done">
-    <div class="tk-t" data-tkedit="${esc(t.id)}"><span>${esc(t.title)}</span>${t.notes ? `<small>${esc(t.notes)}</small>` : ''}</div>
+    <div class="tk-t" data-tkedit="${esc(t.id)}" title="Tap to edit"><span>${esc(t.title)}</span>${t.notes ? `<small>${esc(t.notes)}</small>` : ''}</div>
     ${dueTag(t.done ? undefined : t.due)}
     <button class="small x" data-tkdel="${esc(t.id)}" aria-label="Delete “${esc(t.title)}”">✕</button></div>`;
 }
-function renderTasks(): void {
-  const open = tasks.filter(t => !t.done).sort((a, b) => (a.due || '9999') .localeCompare(b.due || '9999') || a.created - b.created);
-  const done = tasks.filter(t => t.done).sort((a, b) => b.created - a.created);
-  $('#tkCount').textContent = open.length ? String(open.length) : '';
-  $('#tkList').innerHTML = open.map(taskRow).join('') || `<p class="tk-empty">${tasks.length ? 'All done – nice work! 🎉' : 'No tasks yet. Add one above, or import a list from Excel.'}</p>`;
-  $('#tkDoneBox').classList.toggle('hide', !done.length);
-  $('#tkDoneN').textContent = '(' + done.length + ')';
-  $('#tkDone').innerHTML = done.map(taskRow).join('');
-  $('#tkWhere').textContent = tkLocal() ? 'The database is not connected, so tasks are saved in this browser only.' : '';
-  const ed = document.querySelector<HTMLInputElement>('[data-tke] input[name=title]');
-  if (ed && document.activeElement?.closest('[data-tke]') == null) ed.focus();
+function groupHTML(g: TGroup): string {
+  const mine = tasks.filter(t => groupOfTask(t) === g.id);
+  const open = mine.filter(t => !t.done).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.created - b.created);
+  const done = mine.filter(t => t.done).sort((a, b) => b.created - a.created);
+  const isFolded = folded.includes(g.id);
+  const name = tgRename === g.id
+    ? `<form class="tg-ren" data-tgren="${esc(g.id)}"><input name="name" value="${esc(g.name)}" aria-label="Group name" maxlength="60" data-k="r:${esc(g.id)}" required></form>`
+    : `<h4 data-tgname="${esc(g.id)}" title="Tap to rename">${esc(g.name)}</h4>`;
+  return `<section class="tg${isFolded ? ' folded' : ''}" style="--g:${esc(g.color)}">
+   <div class="tg-h">
+    <button class="tg-fold" data-tgfold="${esc(g.id)}" aria-expanded="${!isFolded}" aria-label="${isFolded ? 'Show' : 'Hide'} ${esc(g.name)}">${icon('next', 'ic chev')}</button>
+    ${name}
+    <span class="tg-n">${open.length} open${done.length ? ` · ${done.length} done` : ''}</span>
+    <span class="tg-sp"></span>
+    <button class="tg-btn tg-dot" data-tgcolor="${esc(g.id)}" title="Change colour" aria-label="Change colour of ${esc(g.name)}"><i></i></button>
+    <button class="tg-btn" data-tgdel="${esc(g.id)}" data-n="${mine.length}" title="Delete group" aria-label="Delete group ${esc(g.name)}">✕</button>
+   </div>
+   ${isFolded ? '' : `<div class="tg-b">
+    ${open.map(taskRow).join('')}
+    <form class="tg-add" data-tgadd="${esc(g.id)}" autocomplete="off">
+     <input name="title" placeholder="+ Add task" aria-label="New task in ${esc(g.name)}" data-k="a:${esc(g.id)}:title">
+     <input name="due" type="date" aria-label="Due date (optional)" title="Due date (optional)" data-k="a:${esc(g.id)}:due">
+     <button class="pri small">Add</button>
+    </form>
+    ${done.length ? `<details class="tk-done" ${openDone.includes(g.id) ? 'open' : ''} data-tgdone="${esc(g.id)}"><summary>Completed <span>${done.length}</span></summary>${done.map(taskRow).join('')}<button class="small ghost" data-tgclear="${esc(g.id)}" type="button">Clear completed</button></details>` : ''}
+   </div>`}
+  </section>`;
 }
-$<HTMLFormElement>('#tkForm').addEventListener('submit', e => {
-  e.preventDefault();
-  const title = fld('#tkTitle').value.trim();
-  if (!title) return;
-  const t: Task = { id: uid('T'), title, due: fld('#tkDue').value || '', done: false, created: Date.now() };
-  void putTasks([t]).then(ok => { if (ok) { fld('#tkTitle').value = ''; fld('#tkDue').value = ''; fld('#tkTitle').focus(); } });
-});
+let tgRename = '', openDone: string[] = [], focusEditor = false;
+function renderTasks(): void {
+  // Keep whatever is being typed (and the cursor) when live updates redraw the list.
+  const keep = new Map<string, string>();
+  $$<HTMLInputElement>('#tkList [data-k]').forEach(i => { if (i.value) keep.set(i.dataset.k!, i.value); });
+  const act = document.activeElement as HTMLInputElement | null;
+  const focusK = act?.dataset?.k && act.closest('#tkList') ? act.dataset.k : '';
+  const caret = focusK && typeof act!.selectionStart === 'number' ? act!.selectionStart : null;
+  openDone = $$<HTMLDetailsElement>('#tkList details[data-tgdone]').filter(d => d.open).map(d => d.dataset.tgdone!).concat(openDone.filter(id => !document.querySelector(`[data-tgdone="${CSS.escape(id)}"]`)));
+  const openN = tasks.filter(t => !t.done).length;
+  $('#tkCount').textContent = openN ? String(openN) : '';
+  $('#tkList').innerHTML = allGroups().map(groupHTML).join('');
+  $$<HTMLInputElement>('#tkList [data-k]').forEach(i => {
+    const v = keep.get(i.dataset.k!);
+    if (v != null && !i.dataset.k!.startsWith('e:') && !i.dataset.k!.startsWith('r:')) i.value = v;
+    else if (v != null && (i.dataset.k!.startsWith('e:') || i.dataset.k!.startsWith('r:')) && focusK) i.value = v;
+  });
+  const ed = document.querySelector<HTMLInputElement>('#tkList [data-tke] input[name=title], #tkList [data-tgren] input');
+  const f = focusK ? document.querySelector<HTMLInputElement>(`#tkList [data-k="${CSS.escape(focusK)}"]`) : null;
+  if (ed && (focusEditor || !f)) { focusEditor = false; ed.focus(); ed.select(); }
+  else if (f) { f.focus(); if (caret != null) try { f.setSelectionRange(caret, caret); } catch { /* date inputs */ } }
+  $('#tkWhere').textContent = tkLocal() ? 'The database is not connected, so tasks are saved in this browser only.' : '';
+}
+function newGroupColor(): string {
+  const used = groups.map(g => g.color);
+  return G_COLORS.find(c => !used.includes(c)) || G_COLORS[groups.length % G_COLORS.length];
+}
+$('#tgNew').onclick = async () => {
+  const order = Math.max(0, ...allGroups().map(g => g.order)) + 1;
+  const g: TGroup = { id: uid('G'), name: 'New group', color: newGroupColor(), order };
+  tgRename = g.id; focusEditor = true;
+  if (folded.includes(g.id)) folded = folded.filter(x => x !== g.id);
+  await tkPut('taskGroups', [g]);
+  renderTasks();
+};
+const saveGroup = (id: string, patch: Partial<TGroup>): Promise<boolean> => tkPut('taskGroups', [{ ...groupById(id), ...patch }]);
 $('#v-todo').addEventListener('change', e => {
   const id = (e.target as HTMLElement).dataset?.tkdone;
   const t = id && tasks.find(x => x.id === id);
   if (t) void putTasks([{ ...t, done: (e.target as HTMLInputElement).checked }]);
 });
+$('#v-todo').addEventListener('toggle', e => {
+  const d = e.target as HTMLDetailsElement;
+  const id = d.dataset?.tgdone;
+  if (id) openDone = d.open ? [...new Set([...openDone, id])] : openDone.filter(x => x !== id);
+}, true);
 $('#v-todo').addEventListener('click', e => {
   const del = closest(e, '[data-tkdel]')?.dataset.tkdel;
-  if (del) { void dropTasks([del]); return; }
+  if (del) { void tkDrop('tasks', [del]); return; }
   if (closest(e, '[data-tkcancel]')) { tkEdit = ''; renderTasks(); return; }
   const ed = closest(e, '[data-tkedit]')?.dataset.tkedit;
-  if (ed) { tkEdit = ed; renderTasks(); }
+  if (ed) { tkEdit = ed; tgRename = ''; focusEditor = true; renderTasks(); return; }
+  const fold = closest(e, '[data-tgfold]')?.dataset.tgfold;
+  if (fold) {
+    folded = folded.includes(fold) ? folded.filter(x => x !== fold) : [...folded, fold];
+    try { localStorage.setItem('studiohq.folded', JSON.stringify(folded)); } catch { /* ignore */ }
+    renderTasks(); return;
+  }
+  const ren = closest(e, '[data-tgname]')?.dataset.tgname;
+  if (ren) { tgRename = ren; tkEdit = ''; focusEditor = true; renderTasks(); return; }
+  const col = closest(e, '[data-tgcolor]')?.dataset.tgcolor;
+  if (col) { const g = groupById(col); void saveGroup(col, { color: G_COLORS[(G_COLORS.indexOf(g.color) + 1) % G_COLORS.length] }); return; }
+  const clr = closest(e, '[data-tgclear]')?.dataset.tgclear;
+  if (clr) { void tkDrop('tasks', tasks.filter(t => t.done && groupOfTask(t) === clr).map(t => t.id)); return; }
+  const gd = closest(e, '[data-tgdel]');
+  if (gd?.dataset.tgdel) {
+    const id = gd.dataset.tgdel, n = Number(gd.dataset.n || 0);
+    if (gd.dataset.arm !== '1') {
+      gd.dataset.arm = '1';
+      gd.textContent = n ? `Delete group + ${n} task${n === 1 ? '' : 's'}?` : 'Delete group?';
+      gd.classList.add('arm');
+      setTimeout(() => { if (gd.isConnected) { gd.dataset.arm = ''; gd.textContent = '✕'; gd.classList.remove('arm'); } }, 3500);
+      return;
+    }
+    const ids = tasks.filter(t => groupOfTask(t) === id).map(t => t.id);
+    void tkDrop('tasks', ids).then(() => (groups.some(g => g.id === id) ? tkDrop('taskGroups', [id]) : renderTasks()));
+    toast('Group deleted');
+  }
 });
 $('#v-todo').addEventListener('submit', e => {
-  const f = (e.target as HTMLElement).closest<HTMLFormElement>('[data-tke]');
-  if (!f) return;
-  e.preventDefault();
-  const t = tasks.find(x => x.id === f.dataset.tke);
-  const v = (n: string) => (f.elements.namedItem(n) as HTMLInputElement).value.trim();
-  if (!t || !v('title')) return;
-  tkEdit = '';
-  void putTasks([{ ...t, title: v('title'), due: v('due'), notes: v('notes') }]);
+  const form = e.target as HTMLFormElement;
+  const val = (n: string) => ((form.elements.namedItem(n) as HTMLInputElement | null)?.value || '').trim();
+  if (form.dataset.tgadd) {
+    e.preventDefault();
+    const title = val('title');
+    if (!title) return;
+    const gid = form.dataset.tgadd;
+    const t: Task = { id: uid('T'), title, due: val('due'), done: false, created: Date.now(), group: gid };
+    void putTasks([t]).then(ok => {
+      if (!ok) return;
+      const box = document.querySelector<HTMLFormElement>(`[data-tgadd="${CSS.escape(gid)}"]`);
+      if (box) { box.reset(); box.querySelector<HTMLInputElement>('input[name=title]')?.focus(); }
+    });
+    return;
+  }
+  if (form.dataset.tgren) {
+    e.preventDefault();
+    const id = form.dataset.tgren, name = val('name');
+    tgRename = '';
+    if (name) void saveGroup(id, { name }); else renderTasks();
+    return;
+  }
+  if (form.dataset.tke) {
+    e.preventDefault();
+    const t = tasks.find(x => x.id === form.dataset.tke);
+    if (!t || !val('title')) return;
+    tkEdit = '';
+    void putTasks([{ ...t, title: val('title'), due: val('due'), notes: val('notes'), group: val('group') || groupOfTask(t) }]);
+  }
 });
-$('#tkClear').onclick = () => { const ids = tasks.filter(t => t.done).map(t => t.id); if (ids.length) void dropTasks(ids); };
+// Leaving the rename box saves it, like a spreadsheet cell.
+$('#v-todo').addEventListener('focusout', e => {
+  const input = e.target as HTMLInputElement;
+  const form = input.closest<HTMLFormElement>('[data-tgren]');
+  if (!form || form.contains(e.relatedTarget as Node | null)) return;
+  setTimeout(() => { if (tgRename === form.dataset.tgren && form.isConnected) form.requestSubmit(); }, 0);
+});
+$('#v-todo').addEventListener('keydown', e => {
+  if (e.key === 'Escape' && (tgRename || tkEdit)) { tgRename = ''; tkEdit = ''; renderTasks(); }
+});
 
-/* Excel / CSV import: column A = task, B = due date, C = notes, or headers named Task / Due / Notes. */
+/* Excel / CSV import: Task, Due date, Notes and Group columns (by header name), or A–D in that order. */
 $('#tkImport').onclick = () => fld('#tkFile').click();
 $('#tkTemplate').onclick = () => {
-  const csv = 'Task,Due date,Notes\r\nEmail costume order reminder,' + addD(TODAY, 7).split('-').reverse().join('/') + ',Performance Team families\r\nPost holiday workshop on BAND,,\r\n';
+  const due = addD(TODAY, 7).split('-').reverse().join('/');
+  const csv = 'Task,Due date,Notes,Group\r\n' +
+    `Email costume order reminder,${due},Performance Team families,Shylah to ask Sophie\r\n` +
+    'Mel Lincon - tuition hold,,Start date 1 Feb,Tuition hold for 2027\r\n' +
+    'Post holiday workshop on BAND,,,\r\n';
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv' }));
   a.download = 'task-list-template.csv';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
+let pendingGroups: string[] = [];
 $('#tkFile').addEventListener('change', async e => {
   const input = e.target as HTMLInputElement;
   const file = input.files?.[0];
@@ -713,24 +862,46 @@ $('#tkFile').addEventListener('change', async e => {
   catch { toast('Could not read that file – save it as .xlsx or .csv and try again'); return; }
   const head = (rows[0] || []).map(h => h.toLowerCase());
   const find = (...names: string[]) => head.findIndex(h => names.some(n => h.includes(n)));
-  let ti = find('task', 'title', 'to do', 'todo', 'item', 'name'), di = find('due', 'date', 'deadline', 'when'), ni = find('note', 'detail', 'comment', 'description');
-  const hasHead = ti >= 0 || di >= 0 || ni >= 0;
-  if (!hasHead) { ti = 0; di = 1; ni = 2; } else if (ti < 0) ti = [0, 1, 2].find(i => i !== di && i !== ni) ?? 0;
+  let gi = find('group', 'category', 'section', 'list');
+  let ti = head.findIndex((h, i) => i !== gi && ['task', 'title', 'to do', 'todo', 'item', 'name'].some(n => h.includes(n)));
+  let di = find('due', 'date', 'deadline', 'when'), ni = find('note', 'detail', 'comment', 'description');
+  const hasHead = ti >= 0 || di >= 0 || ni >= 0 || gi >= 0;
+  if (!hasHead) { ti = 0; di = 1; ni = 2; gi = 3; } else if (ti < 0) ti = [0, 1, 2, 3].find(i => ![di, ni, gi].includes(i)) ?? 0;
   const now = Date.now();
-  pending = rows.slice(hasHead ? 1 : 0).map((r, i) => ({
-    id: uid('T') + i, title: (r[ti] || '').trim(), due: di >= 0 ? toDate(r[di] || '') : '', notes: ni >= 0 ? (r[ni] || '').trim() : '', done: false, created: now + i,
+  const raw = rows.slice(hasHead ? 1 : 0).map(r => ({
+    title: (r[ti] || '').trim(), due: di >= 0 ? toDate(r[di] || '') : '', notes: ni >= 0 ? (r[ni] || '').trim() : '', gname: gi >= 0 ? (r[gi] || '').trim() : '',
   })).filter(t => t.title).slice(0, 500);
-  if (!pending.length) { toast('No tasks found in that file'); return; }
-  $('#iInfo').textContent = `Found ${pending.length} task${pending.length === 1 ? '' : 's'} in “${file.name}”. Check them, then tap Add.`;
-  $('#iPrev').innerHTML = `<table><thead><tr><th>Task</th><th>Due</th><th>Notes</th></tr></thead><tbody>${pending.slice(0, 50).map(t =>
-    `<tr><td>${esc(t.title)}</td><td>${esc(t.due ? short(t.due) : '–')}</td><td>${esc(t.notes || '')}</td></tr>`).join('')}</tbody></table>${pending.length > 50 ? `<p class="note">…and ${pending.length - 50} more.</p>` : ''}`;
+  if (!raw.length) { toast('No tasks found in that file'); return; }
+  pendingGroups = [...new Set(raw.map(r => r.gname).filter(Boolean))];
+  pending = raw.map((r, i) => ({ id: uid('T') + i, title: r.title, due: r.due, notes: r.notes, done: false, created: now + i, group: r.gname ? 'name:' + r.gname : '' }));
+  const existing = new Set(allGroups().map(g => g.name.toLowerCase()));
+  const fresh = pendingGroups.filter(n => !existing.has(n.toLowerCase()));
+  const anyBlank = raw.some(r => !r.gname);
+  $('#iInfo').textContent = `Found ${pending.length} task${pending.length === 1 ? '' : 's'} in “${file.name}”.` +
+    (fresh.length ? ` New group${fresh.length === 1 ? '' : 's'} will be created: ${fresh.join(', ')}.` : '') + ' Check them, then tap Add.';
+  $('#iGroupBox').classList.toggle('hide', !anyBlank);
+  fld('#iGroup').innerHTML = allGroups().map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('');
+  $('#iPrev').innerHTML = `<table><thead><tr><th>Task</th><th>Due</th><th>Notes</th><th>Group</th></tr></thead><tbody>${raw.slice(0, 50).map(t =>
+    `<tr><td>${esc(t.title)}</td><td>${esc(t.due ? short(t.due) : '–')}</td><td>${esc(t.notes)}</td><td>${esc(t.gname || '—')}</td></tr>`).join('')}</tbody></table>${raw.length > 50 ? `<p class="note">…and ${raw.length - 50} more.</p>` : ''}`;
   $('#iGo').textContent = `Add ${pending.length} task${pending.length === 1 ? '' : 's'}`;
   showOv('#iov');
 });
 $('#iGo').onclick = async () => {
-  const list = pending;
-  if (!list.length) return;
-  if (await putTasks(list)) { pending = []; hideOv('#iov'); toast(`Added ${list.length} task${list.length === 1 ? '' : 's'}`); }
+  if (!pending.length) return;
+  // Match group names to existing groups (ignoring case); create the rest.
+  const byName = new Map(allGroups().map(g => [g.name.toLowerCase(), g.id]));
+  const made: TGroup[] = [];
+  let order = Math.max(0, ...allGroups().map(g => g.order));
+  for (const n of pendingGroups) {
+    if (byName.has(n.toLowerCase())) continue;
+    const used = [...groups, ...made].map(g => g.color);
+    const g: TGroup = { id: uid('G'), name: n, color: G_COLORS.find(c => !used.includes(c)) || G_COLORS[(groups.length + made.length) % G_COLORS.length], order: ++order };
+    made.push(g); byName.set(n.toLowerCase(), g.id);
+  }
+  const fallback = fld('#iGroup').value || DEF_GROUP;
+  const list = pending.map(t => ({ ...t, group: t.group?.startsWith('name:') ? byName.get(t.group.slice(5).toLowerCase()) || fallback : fallback }));
+  if (made.length && !(await tkPut('taskGroups', made))) return;
+  if (await putTasks(list)) { pending = []; pendingGroups = []; hideOv('#iov'); toast(`Added ${list.length} task${list.length === 1 ? '' : 's'}`); }
 };
 
 /* ---------- home + tool dashboards ---------- */
@@ -1039,7 +1210,7 @@ void (async () => {
   db = supabaseDb() ?? (await window.claude?.use?.('db')) ?? null;
   if (!db) {
     clearTimeout(loadTimer); $('#sync').textContent = 'Not connected – changes stay on this device';
-    try { tasks = JSON.parse(localStorage.getItem(TK_LS) || '[]') as Task[]; } catch { tasks = []; }
+    tkLoadLocal();
     renderTasks();
     return;
   }
@@ -1058,6 +1229,7 @@ void (async () => {
   sub<Template>('templates', a => { tpls = a.sort((x, y) => (x.id < y.id ? -1 : 1)); });
   sub<LinkItem>('links', a => { links = a; });
   sub<Task>('tasks', a => { tasks = a; });
+  sub<TGroup>('taskGroups', a => { groups = a; });
   sub<{ id: string; text?: string }>('notes', a => { notes = Object.fromEntries(a.map(n => [n.id, n.text || ''])); });
   sub<Calendar>('calendars', a => { cals = byName(a); });
   sub<CalEvent>('events', a => { events = a; });

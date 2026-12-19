@@ -73,14 +73,9 @@
     <input type="file" id="tkFile" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden>
    </div>
   </div>
-  <form id="tkForm" class="tk-add" autocomplete="off">
-   <input id="tkTitle" placeholder="Add a task, then press Enter…" aria-label="New task" required>
-   <input id="tkDue" type="date" aria-label="Due date (optional)" title="Due date (optional)">
-   <button class="pri">+ Add</button>
-  </form>
   <p class="note" id="tkWhere"></p>
   <div id="tkList"></div>
-  <details id="tkDoneBox" class="tk-done"><summary>Completed <span id="tkDoneN"></span></summary><div id="tkDone"></div><button class="small ghost" id="tkClear" type="button">Clear completed</button></details>
+  <button class="tg-new" id="tgNew" type="button">+ Add new group</button>
  </div>
 
  <div class="bar" style="margin-top:28px"><h2 style="font-size:22px">Comms reminders</h2><button class="pri small" data-add>+ New event</button></div>
@@ -261,6 +256,7 @@
 <div class="ov c hide" id="iov"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="iTitle">
  <div class="sh"><h2 id="iTitle">Import tasks</h2><button data-close aria-label="Close">✕</button></div>
  <p class="note" id="iInfo"></p>
+ <div id="iGroupBox" class="hide" style="margin:6px 0 4px"><label for="iGroup">Tasks without a group go into</label><select id="iGroup"></select></div>
  <div class="ipv" id="iPrev"></div>
  <div class="acts"><button class="pri" id="iGo">Add tasks</button><button data-close>Cancel</button></div>
 </div></div>

@@ -276,3 +276,32 @@ button.ghost{background:transparent;border:1px solid var(--line)}
 .ipv table{font-size:13.5px;border-radius:0}.ipv th{position:sticky;top:0;cursor:default}
 .ipv tbody tr{cursor:default}
 .tk-head .cnt:empty{display:none}
+
+/* ---------- task groups ---------- */
+.tasks{max-width:980px}
+.tg{margin-top:18px}
+.tg-h{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tg-fold{background:none;min-height:36px;width:36px;padding:0;display:grid;place-items:center;color:var(--g)}
+.tg-fold .chev{width:18px;height:18px;transform:rotate(90deg);transition:transform .15s}
+.tg.folded .tg-fold .chev{transform:none}
+.tg-h h4{margin:0;font:600 18px var(--hd);color:var(--g);cursor:text;padding:4px 6px;border-radius:8px}
+.tg-h h4:hover{background:var(--soft)}
+.tg-ren input{font:600 17px var(--hd);color:var(--g);padding:5px 10px;width:min(320px,60vw)}
+.tg-n{font-size:12.5px;color:var(--mut);margin-left:4px}
+.tg-sp{flex:1}
+.tg-btn{background:none;min-height:34px;padding:0 10px;font-size:13px;color:var(--mut);opacity:.7}
+.tg-h:hover .tg-btn,.tg-btn:focus-visible{opacity:1}
+.tg-btn.arm{opacity:1;background:light-dark(#fde8ee,#3d1f2a);color:light-dark(#b03a5b,#f3a9bd)}
+.tg-dot i{display:block;width:14px;height:14px;border-radius:999px;background:var(--g)}
+.tg-b{border-left:4px solid var(--g);border-radius:4px 0 0 4px;margin:6px 0 0 16px;padding:2px 0 6px 12px}
+.tg-b>.tk-row:first-child{border-top:0}
+.tg-add{display:grid;grid-template-columns:1fr 160px auto;gap:8px;padding-top:8px;border-top:1px solid var(--line)}
+.tg-b>.tg-add:first-child{border-top:0}
+.tg-add input{border-radius:10px;padding:9px 12px;background:transparent;border-style:dashed}
+.tg-add input:focus{background:var(--card);border-style:solid}
+.tg-add button{border-radius:10px;min-height:42px}
+@media(max-width:600px){.tg-add{grid-template-columns:1fr auto}.tg-add input[name=title]{grid-column:1/-1}.tg-b{margin-left:6px;padding-left:10px}}
+.tg-b .tk-done{margin-top:6px;padding-top:6px}
+.tk-row.edit select{grid-column:auto}
+.tg-new{margin-top:22px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 18px;box-shadow:var(--sh)}
+.tg-new:hover{border-color:var(--rose);color:var(--rose)}
