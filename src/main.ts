@@ -48,6 +48,8 @@ const toast = (t: string): void => {
 const copy = (t: string): void => {
   navigator.clipboard?.writeText(t).then(() => toast('Copied!'), () => toast('Copy blocked – select the text and copy it'));
 };
+/** A–Z, ignoring capitals and accents, with numbers in number order ("Studio 2" before "Studio 10"). */
+const az = (a: string, b: string): number => a.localeCompare(b, 'en-AU', { sensitivity: 'base', numeric: true });
 const teacherOf = (id?: string): Teacher | undefined => teachers.find(t => t.id === id);
 const calOf = (id?: string): Calendar | undefined => cals.find(c => c.id === id);
 const labelOf = (id?: string): Label | undefined => (id ? labels.find(l => l.id === id) : undefined);
@@ -128,10 +130,14 @@ function renderSide(): void {
   $('#mini').innerHTML = h;
   const row = (k: string, name: string, color: string, extra = '', cls = ''): string =>
     `<label class="${cls}" style="--c:${esc(color)}"><input type="checkbox" data-vis="${esc(k)}" ${shown(k) ? 'checked' : ''}><span>${esc(name)}</span>${extra}</label>`;
-  $('#myCals').innerHTML = BASE.map(([k, n, c]) => row(k, n, c)
-    + (k === 'tasks' ? KINDS.slice(1).map(([kk, l]) => row('k:' + kk, l, KC[kk], '', 'sub')).join('') : '')
-    + (k === 'bookings' ? `<button class="lnk" id="openTeachers">Manage teachers & rates (${teachers.length})</button>` : '')).join('')
-    + cals.map(c => row(c.id, c.name, c.color, `<button class="x" data-delcal="${esc(c.id)}" aria-label="Delete calendar">✕</button>`)).join('');
+  // A–Z: the built-in calendars and your own ones together (sub-rows stay under their calendar)
+  const mine: [string, string][] = [
+    ...BASE.map(([k, n, c]): [string, string] => [n, row(k, n, c)
+      + (k === 'tasks' ? KINDS.slice(1).map(([kk, l]) => row('k:' + kk, l, KC[kk], '', 'sub')).join('') : '')
+      + (k === 'bookings' ? `<button class="lnk" id="openTeachers">Manage teachers & rates (${teachers.length})</button>` : '')]),
+    ...cals.map((c): [string, string] => [c.name, row(c.id, c.name, c.color, `<button class="x" data-delcal="${esc(c.id)}" aria-label="Delete calendar">✕</button>`)]),
+  ];
+  $('#myCals').innerHTML = mine.sort((a, b) => az(a[0], b[0])).map(x => x[1]).join('');
   $('#otherCals').innerHTML = row('hol', 'NSW Public Holidays', '#E9A8C5');
 }
 
@@ -141,11 +147,15 @@ function weekStart(s: string): string {
   d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
   return ymd(d);
 }
+/** Phone-sized screens get the touch-friendly calendar (agenda under the month, 3-day week, swipe, hold-to-move). */
+const phone = (): boolean => innerWidth <= 700;
+const threeDay = (): boolean => innerWidth <= 600;
 function renderCal(): void {
   fld('#view').value = view;
+  $('#view option[value=week]').textContent = threeDay() ? '3 days' : 'Week';
   const by: Record<string, CalItem[]> = {};
   for (const x of items()) (by[x.d] ??= []).push(x);
-  if (view === 'month') renderMonth(by); else renderWeek(by, view === 'week' ? 7 : 1);
+  if (view === 'month') renderMonth(by); else renderWeek(by, view === 'week' ? (threeDay() ? 3 : 7) : 1);
   renderSide();
 }
 function renderMonth(by: Record<string, CalItem[]>): void {
@@ -163,9 +173,18 @@ function renderMonth(by: Record<string, CalItem[]>): void {
     const list = (by[s] || []).filter(x => x.src !== 'h')
       .sort((a, b) => (a.allDay ? 0 : 1) - (b.allDay ? 0 : 1) || toMin(a.start) - toMin(b.start));
     const hol = shown('hol') && holMap[s];
-    h += `<div class="day ${dt.getMonth() !== m - 1 ? 'out' : ''} ${s === TODAY ? 'today' : ''} ${hol ? 'hol' : ''}" data-d="${s}" data-drop><div class="n"><b>${dt.getDate()}</b></div>${hol ? `<div class="hl">${esc(hol)}</div>` : ''}${list.slice(0, 4).map(chip).join('')}${list.length > 4 ? `<span class="more">+${list.length - 4} more</span>` : ''}</div>`;
+    h += `<div class="day ${dt.getMonth() !== m - 1 ? 'out' : ''} ${s === TODAY ? 'today' : ''} ${hol ? 'hol' : ''} ${s === cur && phone() ? 'sel' : ''}" data-d="${s}" data-drop><div class="n"><b>${dt.getDate()}</b></div>${hol ? `<div class="hl">${esc(hol)}</div>` : ''}${list.slice(0, 4).map(chip).join('')}${list.length > 4 ? `<span class="more">+${list.length - 4} more</span>` : ''}</div>`;
   }
-  $('#calv').innerHTML = `<div class="grid">${h}</div>`;
+  $('#calv').innerHTML = `<div class="grid">${h}</div>${phone() ? agendaHTML(by) : ''}`;
+}
+/** Phones: the chosen day's events listed under the month, like the Google Calendar app. */
+function agendaHTML(by: Record<string, CalItem[]>): string {
+  const list = (by[cur] || []).filter(x => x.src !== 'h')
+    .sort((a, b) => (a.allDay ? 0 : 1) - (b.allDay ? 0 : 1) || toMin(a.start) - toMin(b.start));
+  const hol = shown('hol') && holMap[cur];
+  const wd = parse(cur).toLocaleDateString('en-AU', { weekday: 'long' });
+  const dm = parse(cur).toLocaleDateString('en-AU', { day: 'numeric', month: 'long' });
+  return `<div class="agenda"><div class="ag-h"><div><b>${cur === TODAY ? 'Today' : esc(wd)}</b><span>${cur === TODAY ? esc(wd) + ' ' : ''}${esc(dm)}</span></div><button class="ag-add" data-agadd="${cur}">+ Add</button></div>${hol ? `<p class="ag-hol">🎉 ${esc(hol)} – public holiday</p>` : ''}${list.length ? list.map(x => `<button class="ag-it${x.done ? ' done' : ''}" style="--c:${esc(x.color)}"${openAttr(x)}${dragAttr(x)}><span class="ag-tm">${x.allDay || !x.start ? 'All day' : esc(fmtT(x.start))}${x.end && !x.allDay ? `<small>${esc(fmtT(x.end))}</small>` : ''}</span><i></i><span class="ag-n">${esc(x.title)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`).join('') : `<p class="ag-none">Nothing on – a free day ✨</p>`}</div>`;
 }
 /** Lays overlapping timed items side by side: sets lane and lanes on each. */
 function lanes(list: CalItem[]): CalItem[] {
@@ -195,10 +214,11 @@ function lanes(list: CalItem[]): CalItem[] {
 }
 function renderWeek(by: Record<string, CalItem[]>, n: number): void {
   const s0 = n === 7 ? weekStart(cur) : cur;
+  const last = addD(s0, n - 1);
   const days = [...Array(n)].map((_, i) => addD(s0, i));
   $('#mlabel').textContent = n === 1 ? nice(cur)
-    : (parse(days[0]).getMonth() === parse(days[6]).getMonth() ? parse(days[0]).getDate() : short(days[0])) + ' – '
-      + parse(days[6]).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
+    : (parse(days[0]).getMonth() === parse(last).getMonth() ? parse(days[0]).getDate() : short(days[0])) + ' – '
+      + parse(last).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });
   const head = days.map(d => `<div class="${d === TODAY ? 't' : ''}">${parse(d).toLocaleDateString('en-AU', { weekday: 'short' }).toUpperCase()}<b>${parse(d).getDate()}</b></div>`).join('');
   const alld = days.map(d => {
     const l = (by[d] || []).filter(x => x.allDay);
@@ -1226,13 +1246,17 @@ function renderHome(): void {
   const long = new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   $('#greet').innerHTML = `<span>${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'}</span><b>${esc(long)}</b>`;
   renderHeroNotes();
-  $('#tiles').innerHTML = TOOLS.map(t => `
+  // Dashboards A–Z
+  const tiles: [string, string][] = [
+    ...TOOLS.map((t): [string, string] => [t.name, `
    <div class="tile" style="--c:${t.color}">
     <a class="tmain" href="${t.url.startsWith('#') ? esc(t.url) : '#tool/' + t.id}"><i>${icon(t.icon)}</i><b>${esc(t.name)}</b><small>${esc(t.id === 'vault' ? VAULT_QUIPS[Math.floor(Math.random() * VAULT_QUIPS.length)] : t.sub)}</small></a>
     ${t.url.startsWith('#') ? '' : `<a class="tgo" ${extOrHash(t.url)} aria-label="Open ${esc(t.name)} in a new tab" title="Open ${esc(t.name)}">${icon('ext')}</a>`}
-   </div>`).join('') + `
-   <div class="tile" style="--c:#1A9FDB"><a class="tmain" href="#links"><i>${icon('folder')}</i><b>Resources</b><small>All studio links</small></a></div>
-   <div class="tile" style="--c:#5B7FA6"><a class="tmain" href="#info"><i>${icon('info')}</i><b>Studio info</b><small>Addresses, rules & dates</small></a></div>`;
+   </div>`]),
+    ['Resources', `<div class="tile" style="--c:#1A9FDB"><a class="tmain" href="#links"><i>${icon('folder')}</i><b>Resources</b><small>All studio links</small></a></div>`],
+    ['Studio info', `<div class="tile" style="--c:#5B7FA6"><a class="tmain" href="#info"><i>${icon('info')}</i><b>Studio info</b><small>Addresses, rules & dates</small></a></div>`],
+  ];
+  $('#tiles').innerHTML = tiles.sort((a, b) => az(a[0], b[0])).map(x => x[1]).join('');
 }
 function feedHTML(kinds?: Kind[], bookingsOnly?: boolean, empty = ''): string {
   const end = addD(TODAY, 21);
@@ -1532,6 +1556,16 @@ document.addEventListener('click', e => {
   if (popAt && !inPop && !closest(e, '[data-o]') && !closest(e, '[data-id]') && !closest(e, '#lbov')) closePop();
   if (inPop) return;
   if (closest(e, '.ov .sheet') && !closest(e, '#dList')) return;
+  const agAdd = closest(e, '[data-agadd]')?.dataset.agadd;
+  if (agAdd) { chooser(agAdd, ''); return; }
+  const pday = phone() && view === 'month' ? closest(e, '#calv .day') : null;
+  if (pday?.dataset.d) {
+    // phones: event bars are too small to aim at, so a tap picks the day and its list shows underneath
+    cur = pday.dataset.d; miniYm = cur.slice(0, 7);
+    renderCal();
+    document.querySelector('.agenda')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return;
+  }
   const o = closest(e, '[data-o]');
   if (o?.dataset.o) {
     const [s, id] = o.dataset.o.split('|');
@@ -1589,6 +1623,104 @@ document.addEventListener('change', e => {
   void save('comms/' + id, { ...c, done: { ...(c.done || {}), [k]: el.checked } }, true);
 });
 $('#addBtn').onclick = () => chooser(cur, '');
+$('#calFab').onclick = () => chooser(cur, '');
+
+/* ---------- phones: swipe to change dates, press & hold an event to move it ---------- */
+let swipe: { x: number; y: number; t: number } | null = null;
+let suppressClick = 0;
+type TouchDrag = { el: HTMLElement; info: DragState; x: number; y: number; ox: number; timer: number; on: boolean; ghost?: HTMLElement; over?: HTMLElement | null };
+let tdrag: TouchDrag | null = null;
+$('#calv').addEventListener('touchstart', e => {
+  swipe = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null;
+}, { passive: true });
+$('#calv').addEventListener('touchend', e => {
+  const sw = swipe;
+  swipe = null;
+  if (!sw || tdrag?.on || Date.now() - suppressClick < 500) return;
+  const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y;
+  if (Date.now() - sw.t > 700 || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+  shift(dx < 0 ? 1 : -1);
+  const v = $('#calv');
+  v.classList.remove('sw-l', 'sw-r');
+  void v.offsetWidth;
+  v.classList.add(dx < 0 ? 'sw-l' : 'sw-r');
+}, { passive: true });
+const endTouchDrag = (): void => {
+  if (!tdrag) return;
+  clearTimeout(tdrag.timer);
+  tdrag.ghost?.remove();
+  tdrag.el.classList.remove('lifted');
+  $$('.over').forEach(x => x.classList.remove('over'));
+  document.body.classList.remove('tdragging');
+  tdrag = null;
+};
+document.addEventListener('touchstart', e => {
+  if (e.touches.length !== 1) { endTouchDrag(); return; }
+  const el = (e.target as HTMLElement).closest<HTMLElement>('#calv [data-drag]');
+  if (!el?.dataset.drag) return;
+  const t = e.touches[0], r = el.getBoundingClientRect();
+  const info: DragState = { ...(JSON.parse(el.dataset.drag) as Omit<DragState, 'dy'>), dy: t.clientY - r.top };
+  const td: TouchDrag = { el, info, x: t.clientX, y: t.clientY, ox: t.clientX - r.left, on: false, timer: 0 };
+  tdrag = td;
+  td.timer = window.setTimeout(() => {
+    if (tdrag !== td) return;
+    td.on = true;
+    navigator.vibrate?.(12);
+    const g = el.cloneNode(true) as HTMLElement;
+    g.classList.add('tghost');
+    g.removeAttribute('data-o');
+    g.removeAttribute('data-drag');
+    Object.assign(g.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: '0' });
+    document.body.appendChild(g);
+    td.ghost = g;
+    el.classList.add('lifted');
+    document.body.classList.add('tdragging');
+  }, 420);
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  const td = tdrag;
+  if (!td) return;
+  const t = e.touches[0];
+  if (!td.on) { if (Math.hypot(t.clientX - td.x, t.clientY - td.y) > 8) endTouchDrag(); return; }
+  e.preventDefault(); // holding an event: the finger moves it instead of scrolling the page
+  if (td.ghost) { td.ghost.style.left = (t.clientX - td.ox) + 'px'; td.ghost.style.top = (t.clientY - td.info.dy) + 'px'; }
+  const under = document.elementFromPoint(t.clientX, t.clientY)?.closest<HTMLElement>('[data-drop]') || null;
+  if (under !== td.over) { td.over?.classList.remove('over'); under?.classList.add('over'); td.over = under; }
+  const wb = document.getElementById('wb'); // near the top or bottom of the time grid: scroll it
+  if (wb) { const r = wb.getBoundingClientRect(); if (t.clientY < r.top + 40) wb.scrollTop -= 10; else if (t.clientY > r.bottom - 40) wb.scrollTop += 10; }
+}, { passive: false });
+document.addEventListener('touchend', e => {
+  const td = tdrag;
+  if (!td) return;
+  if (td.on) {
+    suppressClick = Date.now();
+    const t = e.changedTouches[0], tgt = td.over;
+    if (tgt?.dataset.d) {
+      let min: number | null = null;
+      if (tgt.hasAttribute('data-time')) {
+        const r = tgt.getBoundingClientRect();
+        min = Math.round(((t.clientY - r.top - td.info.dy) / PX * 60 + H0 * 60) / 15) * 15;
+        min = Math.max(H0 * 60, Math.min(H1 * 60 - 15, min));
+      }
+      const d = tgt.dataset.d, allDay = tgt.hasAttribute('data-allday');
+      endTouchDrag();
+      move(td.info, d, min, allDay);
+      return;
+    }
+  }
+  endTouchDrag();
+});
+document.addEventListener('touchcancel', endTouchDrag);
+// the tap that ends a hold-and-move must not also open the event
+document.addEventListener('click', e => { if (Date.now() - suppressClick < 450) { e.stopPropagation(); e.preventDefault(); } }, true);
+document.addEventListener('contextmenu', e => { if ((e.target as HTMLElement).closest('#calv [data-drag]') && matchMedia('(pointer: coarse)').matches) e.preventDefault(); });
+let wasPhone = phone(), was3 = threeDay();
+addEventListener('resize', () => {
+  if (phone() === wasPhone && threeDay() === was3) return;
+  wasPhone = phone(); was3 = threeDay();
+  if (location.hash.startsWith('#calendar')) renderCal();
+});
+
 $('#dAdd').onclick = e => chooser((e.currentTarget as HTMLElement).dataset.d || TODAY, '');
 $('#addCal').onclick = openAddCal;
 $('#sideT').onclick = () => $('#side').classList.toggle('open');
@@ -1597,8 +1729,8 @@ const shift = (n: number): void => {
   if (view === 'month') {
     const d = parse(cur.slice(0, 7) + '-01');
     d.setMonth(d.getMonth() + n);
-    cur = ymd(d);
-  } else cur = addD(cur, n * (view === 'week' ? 7 : 1));
+    cur = ymd(d).slice(0, 7) === TODAY.slice(0, 7) ? TODAY : ymd(d);
+  } else cur = addD(cur, n * (view === 'week' ? (threeDay() ? 3 : 7) : 1));
   miniYm = cur.slice(0, 7);
   renderCal();
 };
@@ -1687,7 +1819,7 @@ void (async () => {
       renderAll();
     }, () => { $('#sync').textContent = 'Could not load saved data'; });
   };
-  const byName = <T extends { name?: string }>(a: T[]): T[] => a.sort((x, y) => (x.name || '').localeCompare(y.name || ''));
+  const byName = <T extends { name?: string }>(a: T[]): T[] => a.sort((x, y) => az(x.name || '', y.name || ''));
   sub<Comm>('comms', a => { comms = a; });
   sub<Template>('templates', a => { tpls = a.sort((x, y) => (x.id < y.id ? -1 : 1)); });
   sub<LinkItem>('links', a => { links = a; });
