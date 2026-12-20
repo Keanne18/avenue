@@ -463,10 +463,27 @@ body:not(.on-home) .sophie,body:not(.on-home) .sph-back{display:none}
 .sophie svg{display:block;overflow:visible}
 .sophie .fig{pointer-events:visiblePainted;cursor:grab;touch-action:none}
 .sophie.dragging .fig{cursor:grabbing}
-.sophie .wow{display:none}
-.sophie .eye{transform-box:fill-box;transform-origin:50% 55%;animation:sphBlink 5.2s infinite}
+/* her face: a warm grin by default, plus expressions (f-wow, f-laugh, f-wink, f-smirk, f-phew, f-calm) */
+.sophie .brow,.sophie .eye,.sophie .iris,.sophie .blk{transform-box:fill-box;transform-origin:50% 50%;transition:transform .2s ease}
+.sophie .blk{transform-origin:50% 60%;animation:sphBlink 5.2s infinite}
 @keyframes sphBlink{0%,94%,100%{transform:scaleY(1)}96.5%{transform:scaleY(.08)}}
-.sophie.f-wow .smile{display:none}.sophie.f-wow .wow{display:inline}
+.sophie .m,.sophie .eyeH,.sophie .eyeC{display:none}
+.sophie .m-smile{display:inline}
+.sophie:is(.f-wow,.f-laugh,.f-smirk,.f-phew,.f-calm) .m-smile{display:none}
+.sophie.f-wow .m-wow,.sophie.f-laugh .m-laugh,.sophie.f-smirk .m-smirk,.sophie.f-phew .m-phew,.sophie.f-calm .m-calm{display:inline}
+.sophie.f-laugh .eye,.sophie.f-calm .eye,.sophie.f-wink .eR{display:none}
+.sophie.f-laugh .eyeH,.sophie.f-wink .hR,.sophie.f-calm .eyeC{display:inline}
+.sophie.f-laugh .brow{transform:translateY(-1.4px)}
+.sophie.f-laugh .blush ellipse{opacity:.62}
+.sophie.f-wow .brow{transform:translateY(-2.6px)}
+.sophie.f-wow .eye{transform:scale(1.14)}
+.sophie.f-wink .bR{transform:translateY(.8px) rotate(6deg)}.sophie.f-wink .bL{transform:translateY(-1px)}
+.sophie.f-smirk .bL{transform:translateY(.7px) rotate(5deg)}.sophie.f-smirk .bR{transform:translateY(-2.4px) rotate(-7deg)}
+.sophie.f-smirk .iris{transform:translateX(2.1px)}
+.sophie.f-phew .bL{transform:rotate(-11deg)}.sophie.f-phew .bR{transform:rotate(11deg)}
+.sophie.f-phew .blk{animation:none;transform:scaleY(.62)}
+.sophie.f-calm .brow{transform:translateY(-.6px)}
+@media(prefers-reduced-motion:reduce){.sophie .blk{animation:none}.sophie .brow,.sophie .eye,.sophie .iris{transition:none}}
 .sph-bubble{position:absolute;bottom:88%;left:50%;transform:translate(-25%,8px) scale(.85);opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;
  background:var(--card);color:var(--ink);border:1px solid var(--line);font:600 13px/1.3 'Inter',system-ui,sans-serif;padding:7px 11px;border-radius:14px;white-space:nowrap;box-shadow:var(--sh2);z-index:1}
 .sph-bubble::after{content:"";position:absolute;left:22%;bottom:-6px;width:10px;height:10px;background:var(--card);border-right:1px solid var(--line);border-bottom:1px solid var(--line);transform:rotate(45deg)}

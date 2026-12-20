@@ -78,8 +78,9 @@ export const SOPHIE_SVG = `
  <linearGradient id="sIris" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#24100A"/><stop offset=".45" stop-color="#5A321A"/><stop offset="1" stop-color="#C08A4E"/></linearGradient>
  <radialGradient id="sShadow"><stop offset="0" stop-color="#000" stop-opacity=".26"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
  <radialGradient id="sTutu" cy=".3"><stop offset="0" stop-color="#FFF0F7"/><stop offset=".6" stop-color="#FBC3DD"/><stop offset="1" stop-color="#F29BC2"/></radialGradient>
- <clipPath id="sEyeL"><ellipse cx="-10.6" cy="-22" rx="6.3" ry="7.6"/></clipPath>
- <clipPath id="sEyeR"><ellipse cx="10.6" cy="-22" rx="6.3" ry="7.6"/></clipPath>
+ <clipPath id="sEyeL"><path d="M-17.2 -25 Q-11 -32 -4.6 -25.8 Q-11 -21.4 -17.2 -25 Z"/></clipPath>
+ <clipPath id="sEyeR"><path d="M17.2 -25 Q11 -32 4.6 -25.8 Q11 -21.4 17.2 -25 Z"/></clipPath>
+ <radialGradient id="sIris2" cx=".45" cy=".4" r=".6"><stop offset="0" stop-color="#9A6435"/><stop offset=".65" stop-color="#5E3519"/><stop offset="1" stop-color="#2E180C"/></radialGradient>
 </defs>
 <ellipse class="gshadow" cx="60" cy="151" rx="22" ry="4" fill="url(#sShadow)"/>
 <g class="fig">
@@ -130,31 +131,62 @@ export const SOPHIE_SVG = `
       <path d="M-5 -71 Q-1 -74 3 -72.5" class="ln" stroke="#fff" stroke-width="1.4" opacity=".35"/></g>
      <ellipse class="ol" cx="-27.6" cy="-24" rx="3.3" ry="4.8" fill="url(#sSkin)"/><ellipse class="ol" cx="27.6" cy="-24" rx="3.3" ry="4.8" fill="url(#sSkin)"/>
      <circle cx="-27.8" cy="-18.2" r="1.6" fill="#FFFDF5" stroke="#C9B9A8" stroke-width=".4"/><circle cx="27.8" cy="-18.2" r="1.6" fill="#FFFDF5" stroke="#C9B9A8" stroke-width=".4"/>
-     <path class="ol" fill="url(#sSkin)" d="M0 -58 C17 -58 28 -48 28 -31 C28 -17 20 -5 0 0 C-20 -5 -28 -17 -28 -31 C-28 -48 -17 -58 0 -58 Z"/>
+     <path class="ol" fill="url(#sSkin)" d="M0 -58 C17 -58 28.6 -48 28.9 -32 C29.2 -16 21.5 -1.6 0 -.2 C-21.5 -1.6 -29.2 -16 -28.9 -32 C-28.6 -48 -17 -58 0 -58 Z"/>
      <g class="face">
-      <path class="ln" d="M-16.2 -33.6 Q-11 -37.4 -5.2 -34.6 M16.2 -33.6 Q11 -37.4 5.2 -34.6" stroke="#2A170F" stroke-width="1.7"/>
-      <g class="eye"><ellipse cx="-10.6" cy="-22" rx="6.3" ry="7.6" fill="#FFFFFF"/>
-       <g clip-path="url(#sEyeL)"><ellipse cx="-10.2" cy="-21.2" rx="5.1" ry="6.6" fill="url(#sIris)"/><ellipse cx="-10.2" cy="-21.6" rx="2.3" ry="3.1" fill="#140A05"/>
-        <path d="M-15.5 -27 Q-10.6 -30.5 -5.2 -27 L-5.2 -29.8 L-15.5 -29.8 Z" fill="#000" opacity=".18"/></g>
-       <circle cx="-12.4" cy="-24.6" r="2.3" fill="#fff"/><circle cx="-8.2" cy="-18" r="1.05" fill="#fff"/><circle cx="-11.6" cy="-17.4" r=".6" fill="#fff" opacity=".8"/>
-       <path d="M-17.6 -24.6 Q-16.4 -30.6 -10.6 -30.4 Q-5.6 -30.2 -3.9 -26.6 Q-6.6 -28.7 -10.6 -28.9 Q-15 -29 -16.6 -24 Z" fill="#1C0F09"/><path class="ln" d="M-16.9 -26.6 L-19.2 -28.6" stroke="#1C0F09" stroke-width="1.4"/>
-       <path class="ln" d="M-14.8 -14.9 Q-11 -13.7 -7.4 -15" stroke="#5A3224" stroke-width=".7"/></g>
-      <g class="eye"><ellipse cx="10.6" cy="-22" rx="6.3" ry="7.6" fill="#FFFFFF"/>
-       <g clip-path="url(#sEyeR)"><ellipse cx="10.2" cy="-21.2" rx="5.1" ry="6.6" fill="url(#sIris)"/><ellipse cx="10.2" cy="-21.6" rx="2.3" ry="3.1" fill="#140A05"/>
-        <path d="M15.5 -27 Q10.6 -30.5 5.2 -27 L5.2 -29.8 L15.5 -29.8 Z" fill="#000" opacity=".18"/></g>
-       <circle cx="8" cy="-24.6" r="2.3" fill="#fff"/><circle cx="12.2" cy="-18" r="1.05" fill="#fff"/><circle cx="8.8" cy="-17.4" r=".6" fill="#fff" opacity=".8"/>
-       <path d="M17.6 -24.6 Q16.4 -30.6 10.6 -30.4 Q5.6 -30.2 3.9 -26.6 Q6.6 -28.7 10.6 -28.9 Q15 -29 16.6 -24 Z" fill="#1C0F09"/><path class="ln" d="M16.9 -26.6 L19.2 -28.6" stroke="#1C0F09" stroke-width="1.4"/>
-       <path class="ln" d="M14.8 -14.9 Q11 -13.7 7.4 -15" stroke="#5A3224" stroke-width=".7"/></g>
-      <ellipse cx="-17.5" cy="-11.5" rx="4.6" ry="2.4" fill="#F7A3AE" opacity=".55"/><ellipse cx="17.5" cy="-11.5" rx="4.6" ry="2.4" fill="#F7A3AE" opacity=".55"/>
-      <path class="ln" d="M-19.6 -10.6 L-18.4 -12.6 M-17.4 -10.4 L-16.2 -12.4 M-15.2 -10.6 L-14 -12.6 M19.6 -10.6 L18.4 -12.6 M17.4 -10.4 L16.2 -12.4 M15.2 -10.6 L14 -12.6" stroke="#E76F84" stroke-width=".7" opacity=".85"/>
-      <path class="ln" d="M.2 -12.6 L-.6 -11.2" stroke="#C9927C" stroke-width=".9"/>
-      <g class="smile"><path d="M-4.6 -7.6 Q0 -6.6 4.6 -7.6 Q3.4 -2 0 -1.8 Q-3.4 -2 -4.6 -7.6 Z" fill="#8E2A3E" stroke="#4A1A20" stroke-width=".8" stroke-linejoin="round"/>
-       <path d="M-2.6 -3 Q0 -4.6 2.6 -3 Q1.4 -1.9 0 -1.9 Q-1.4 -1.9 -2.6 -3 Z" fill="#F07E92"/><path d="M-4 -7.4 Q0 -6.6 4 -7.4 L3.6 -6.4 Q0 -5.7 -3.6 -6.4 Z" fill="#fff"/></g>
-      <ellipse class="wow" cx="0" cy="-5" rx="2.4" ry="3" fill="#8E2A3E" stroke="#4A1A20" stroke-width=".8"/>
+      <g class="eye eL"><g class="blk">
+       <path d="M-17.2 -25 Q-11 -32 -4.6 -25.8 Q-11 -21.4 -17.2 -25 Z" fill="#FFFDFB"/>
+       <g clip-path="url(#sEyeL)"><g class="iris"><circle cx="-11" cy="-26.4" r="3.6" fill="url(#sIris2)" stroke="#24120A" stroke-width=".55"/><circle cx="-11" cy="-26.4" r="1.75" fill="#140A05"/>
+        <circle cx="-12.2" cy="-27.7" r="1.2" fill="#fff"/><circle cx="-9.8" cy="-25" r=".55" fill="#fff" opacity=".85"/></g>
+        <path d="M-18 -27.6 Q-11 -31.6 -4 -27.6 L-4 -33 L-18 -33 Z" fill="#7A4A3A" opacity=".2"/></g>
+       <path class="ln" d="M-17.6 -24.8 Q-11 -32.6 -4.4 -25.9" stroke="#1C0F09" stroke-width="2.1"/>
+       <path class="ln" d="M-17.4 -25.1 Q-18.8 -25.4 -20 -27.2" stroke="#1C0F09" stroke-width="1.6"/>
+       <path class="ln" d="M-15.9 -29.1 Q-11 -33.2 -6.2 -29.8" stroke="#A86F5C" stroke-width=".7" opacity=".75"/>
+      </g></g>
+      <g class="eyeH hL"><path class="ln" d="M-16.8 -25.6 Q-11 -31.8 -5 -26" stroke="#1C0F09" stroke-width="2.1"/><path class="ln" d="M-16.6 -25.9 Q-18 -26.2 -19.2 -27.8" stroke="#1C0F09" stroke-width="1.5"/></g>
+      <g class="eyeC cL"><path class="ln" d="M-16.4 -26.6 Q-11 -23.2 -5.6 -26.8" stroke="#1C0F09" stroke-width="2"/><path class="ln" d="M-16.2 -26.5 Q-17.6 -26.2 -18.8 -25" stroke="#1C0F09" stroke-width="1.4"/></g>
+      <g class="eye eR"><g class="blk">
+       <path d="M17.2 -25 Q11 -32 4.6 -25.8 Q11 -21.4 17.2 -25 Z" fill="#FFFDFB"/>
+       <g clip-path="url(#sEyeR)"><g class="iris"><circle cx="11" cy="-26.4" r="3.6" fill="url(#sIris2)" stroke="#24120A" stroke-width=".55"/><circle cx="11" cy="-26.4" r="1.75" fill="#140A05"/>
+        <circle cx="12.2" cy="-27.7" r="1.2" fill="#fff"/><circle cx="9.8" cy="-25" r=".55" fill="#fff" opacity=".85"/></g>
+        <path d="M18 -27.6 Q11 -31.6 4 -27.6 L4 -33 L18 -33 Z" fill="#7A4A3A" opacity=".2"/></g>
+       <path class="ln" d="M17.6 -24.8 Q11 -32.6 4.4 -25.9" stroke="#1C0F09" stroke-width="2.1"/>
+       <path class="ln" d="M17.4 -25.1 Q18.8 -25.4 20 -27.2" stroke="#1C0F09" stroke-width="1.6"/>
+       <path class="ln" d="M15.9 -29.1 Q11 -33.2 6.2 -29.8" stroke="#A86F5C" stroke-width=".7" opacity=".75"/>
+      </g></g>
+      <g class="eyeH hR"><path class="ln" d="M16.8 -25.6 Q11 -31.8 5 -26" stroke="#1C0F09" stroke-width="2.1"/><path class="ln" d="M16.6 -25.9 Q18 -26.2 19.2 -27.8" stroke="#1C0F09" stroke-width="1.5"/></g>
+      <g class="eyeC cR"><path class="ln" d="M16.4 -26.6 Q11 -23.2 5.6 -26.8" stroke="#1C0F09" stroke-width="2"/><path class="ln" d="M16.2 -26.5 Q17.6 -26.2 18.8 -25" stroke="#1C0F09" stroke-width="1.4"/></g>
+      <g class="blush"><ellipse cx="-17.8" cy="-15.4" rx="5.4" ry="3.3" fill="#F2899B" opacity=".4"/><ellipse cx="17.8" cy="-15.4" rx="5.4" ry="3.3" fill="#F2899B" opacity=".4"/></g><ellipse cx="-17" cy="-17.2" rx="2.6" ry="1.1" fill="#fff" opacity=".35"/><ellipse cx="17" cy="-17.2" rx="2.6" ry="1.1" fill="#fff" opacity=".35"/>
+      <path class="ln" d="M-1.7 -28.6 C-1.4 -24.6 -2 -21.6 -2.9 -19.6" stroke="#A86A55" stroke-width=".85" opacity=".85"/><path class="ln" d="M-3.4 -19.8 C-5.4 -19.2 -5.6 -16.2 -3.3 -15.8 C-2 -14.7 2 -14.7 3.3 -15.8 C5.6 -16.2 5.4 -19.2 3.4 -19.8" stroke="#9E604C" stroke-width=".95"/><ellipse cx="-1.9" cy="-16.3" rx=".95" ry=".5" fill="#8E5040" opacity=".6"/><ellipse cx="1.9" cy="-16.3" rx=".95" ry=".5" fill="#8E5040" opacity=".6"/><ellipse cx=".5" cy="-18.6" rx="1" ry="1.7" fill="#fff" opacity=".45"/>
+      <g class="m m-smile">
+       <path class="ln" d="M-12.4 -15.4 C-13.8 -14 -14 -11.8 -13 -10 M12.4 -15.4 C13.8 -14 14 -11.8 13 -10" stroke="#C08672" stroke-width=".7" opacity=".6"/>
+       <path d="M-10.4 -12.6 Q0 -10.4 10.4 -12.6 C9 -5 4.6 -2.6 0 -2.6 C-4.6 -2.6 -9 -5 -10.4 -12.6 Z" fill="#5A1726"/>
+       <path d="M-9.4 -12.2 Q0 -10.2 9.4 -12.2 L8.6 -8.8 Q0 -7 -8.6 -8.8 Z" fill="#FFFDF7"/>
+       <path class="ln" d="M-6.2 -11.3 L-5.952 -7.9 M-3.1 -11.3 L-2.976 -7.9 M0 -11.3 L0 -7.9 M3.1 -11.3 L2.976 -7.9 M6.2 -11.3 L5.952 -7.9 " stroke="#D8CDBF" stroke-width=".5"/>
+       <path d="M-3.6 -3.3 Q0 -5.6 3.6 -3.3 Q1.8 -2.7 0 -2.7 Q-1.8 -2.7 -3.6 -3.3 Z" fill="#E07587"/>
+       <path d="M-10.9 -12.6 Q-5.4 -15.3 -1.5 -14.3 Q0 -13.9 1.5 -14.3 Q5.4 -15.3 10.9 -12.6 Q0 -10.5 -10.9 -12.6 Z" fill="#C2415E"/>
+       <path class="ln" d="M-10 -11.4 C-8.6 -4.2 -4.4 -1.7 0 -1.7 C4.4 -1.7 8.6 -4.2 10 -11.4" stroke="#C2415E" stroke-width="2.1"/>
+       <path class="ln" d="M-2.8 -2.3 Q0 -1.7 2.8 -2.3" stroke="#fff" stroke-width=".6" opacity=".5"/></g>
+      <g class="m m-laugh">
+       <path class="ln" d="M-12.4 -15.4 C-13.8 -14 -14 -11.8 -13 -10 M12.4 -15.4 C13.8 -14 14 -11.8 13 -10" stroke="#C08672" stroke-width=".7" opacity=".6"/>
+       <path d="M-11 -13.2 Q0 -10.8 11 -13.2 C9.8 -3.4 4.8 -.9 0 -.9 C-4.8 -.9 -9.8 -3.4 -11 -13.2 Z" fill="#5A1726" stroke="#C2415E" stroke-width="1.9" stroke-linejoin="round"/>
+       <path d="M-9.9 -12.6 Q0 -10.4 9.9 -12.6 L9 -9.2 Q0 -7.4 -9 -9.2 Z" fill="#FFFDF7"/>
+       <path class="ln" d="M-6.4 -11.6 L-6.144 -8.3 M-3.2 -11.6 L-3.072 -8.3 M0 -11.6 L0 -8.3 M3.2 -11.6 L3.072 -8.3 M6.4 -11.6 L6.144 -8.3 " stroke="#D8CDBF" stroke-width=".5"/>
+       <path d="M-4 -1.8 Q0 -5 4 -1.8 Q2 -1.1 0 -1.1 Q-2 -1.1 -4 -1.8 Z" fill="#E07587"/></g>
+      <g class="m m-calm">
+       <path class="ln" d="M-12.4 -15.4 C-13.8 -14 -14 -11.8 -13 -10 M12.4 -15.4 C13.8 -14 14 -11.8 13 -10" stroke="#A8705C" stroke-width=".6" opacity=".55"/>
+       <path d="M-8.8 -11.2 Q0 -4.6 8.8 -11.2 Q0 -7.9 -8.8 -11.2 Z" fill="#C2415E"/><path class="ln" d="M-8.8 -11.2 Q0 -7 8.8 -11.2" stroke="#7A2335" stroke-width=".9"/>
+       <path d="M-7.6 -10.9 Q-3.6 -13.2 0 -12 Q3.6 -13.2 7.6 -10.9 Q0 -9.4 -7.6 -10.9 Z" fill="#C2415E"/></g>
+      <g class="m m-smirk">
+       <path class="ln" d="M12.4 -15.4 C13.8 -14 14 -11.8 13 -10" stroke="#C08672" stroke-width=".7" opacity=".6"/>
+       <path d="M-6.6 -9.4 Q-1.4 -11 3.6 -11.2 Q6.8 -11.6 9.2 -13.6 Q4 -5.8 -2 -7.4 Q-5 -8.1 -6.6 -9.4 Z" fill="#C2415E"/>
+       <path class="ln" d="M-6.6 -9.4 Q0 -8.4 9.2 -13.6" stroke="#7A2335" stroke-width=".95"/><path class="ln" d="M10.4 -14.8 Q11.6 -13 10.4 -11.2" stroke="#A8705C" stroke-width=".65"/></g>
+      <g class="m m-wow"><ellipse cx="0" cy="-8.6" rx="3.4" ry="4.4" fill="#5A1726" stroke="#C2415E" stroke-width="1.8"/></g>
+      <g class="m m-phew"><path class="ln" d="M-4.6 -9 Q-2.3 -10.9 0 -9 Q2.3 -7.1 4.6 -9" stroke="#C2415E" stroke-width="2.1"/></g>
      </g>
      <path class="ol" fill="url(#sHair)" d="M-30 -21 C-33.5 -52 -17 -63 0 -63 C17 -63 33.5 -52 30 -21 C29 -33 25 -41 14 -44.5 Q6 -46.5 0 -47 Q-6 -46.5 -14 -44.5 C-25 -41 -29 -33 -30 -21 Z"/>
-     <path class="ol" fill="url(#sHair)" d="M-0.5 -47.5 C-9 -46 -18 -42 -23 -32 L-19.4 -35.6 L-18.6 -30.4 C-15 -38 -7 -43.5 -0.5 -44.8 Z"/>
-     <path class="ol" fill="url(#sHair)" d="M0.5 -47.5 C9 -46 18 -42 23 -32 L19.4 -35.6 L18.6 -30.4 C15 -38 7 -43.5 0.5 -44.8 Z"/>
+     <!-- brows sit over the fringe so they always show -->
+     <g class="brow bL"><path d="M-4.4 -32.2 C-4.8 -35.2 -8.4 -37.2 -12.6 -37.4 C-15.4 -37.5 -17.8 -36.6 -19.4 -34.8 C-17 -35.4 -14.6 -35.3 -12.4 -35 C-9.4 -34.6 -6.8 -33.4 -4.4 -32.2 Z" fill="#24120B"/></g>
+     <g class="brow bR"><path d="M4.4 -32.2 C4.8 -35.2 8.4 -37.2 12.6 -37.4 C15.4 -37.5 17.8 -36.6 19.4 -34.8 C17 -35.4 14.6 -35.3 12.4 -35 C9.4 -34.6 6.8 -33.4 4.4 -32.2 Z" fill="#24120B"/></g>
      <g data-hair="bun">
      <path class="ol" fill="url(#sHair)" d="M-27.4 -36 C-31 -27 -30.2 -16 -27.6 -6 L-26.4 -10 L-24.6 -5 C-24.8 -15 -24.6 -26 -24 -36.5 Z"/>
      <path class="ol" fill="url(#sHair)" d="M27.4 -36 C31 -27 30.2 -16 27.6 -6 L26.4 -10 L24.6 -5 C24.8 -15 24.6 -26 24 -36.5 Z"/>
@@ -254,6 +286,18 @@ const LINES = {
   bye: ['Hooroo! 👋 (tap ✨ to bring me back)'],
 };
 const pick = <T>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
+/** Her expressions (CSS classes "f-…" on the character); none = her everyday warm grin. */
+const MOODS = ['wow', 'laugh', 'wink', 'smirk', 'phew', 'calm'] as const;
+/** The face that goes with what she's saying. */
+function moodOf(t: string): string {
+  if (/😵|😳/.test(t)) return 'wow';
+  if (/👀/.test(t)) return 'smirk';
+  if (/🥵|💧|Phew/.test(t)) return 'phew';
+  if (/🩰/.test(t)) return 'calm';
+  if (/😂|😆|✨|🏅|👐|🕺|🎉|👏|💪|🦘/.test(t)) return 'laugh';
+  if (/👋|💕|🌸|💃|possum/.test(t)) return Math.random() < 0.5 ? 'wink' : '';
+  return '';
+}
 const wait = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
 
@@ -276,6 +320,8 @@ export function dressSophie(root: HTMLElement | SVGElement, o: Outfit): void {
   root.querySelectorAll<SVGElement>('.shoe').forEach(el => el.setAttribute('fill', L.shoe));
 }
 const f = (n: number): string => n.toFixed(2);
+/** Caricature: her head is drawn a little bigger than the body. */
+const HEAD = 1.13;
 const set = (el: Element, tr: string): void => el.setAttribute('transform', tr);
 /** Pose the skeleton. swing = whole-body pendulum (when held), sway = bun spring, breath = idle breathing. */
 export function poseSophie(G: Parts, p: Pose, o: { facing?: number; swing?: number; sway?: number; breath?: number } = {}): void {
@@ -288,10 +334,10 @@ export function poseSophie(G: Parts, p: Pose, o: { facing?: number; swing?: numb
   set(G.thR, `translate(5.5 0) rotate(${f(p.thr)})`); set(G.shR, `translate(0 17) rotate(${f(p.shr)})`); set(G.ftR, `translate(0 16) rotate(${f(p.ftr)})`);
   set(G.torso, `rotate(${f(p.tr)})`);
   set(G.neck, `translate(0 -30) rotate(${f(p.nr)})`);
-  set(G.head, `translate(0 -3) rotate(${f(p.hd + breath * 0.6)})`);
+  set(G.head, `translate(0 -3) rotate(${f(p.hd + breath * 0.6)}) scale(${HEAD})`);
   set(G.bun, `rotate(${f(sway * 0.35)} 0 -56)`);
   // long wavy hair: the back mass follows the head (it sits behind her body) and both swing a little
-  set(G.hairBack, `translate(0 -30) rotate(${f(p.nr)}) translate(0 -3) rotate(${f(p.hd + breath * 0.6)}) rotate(${f(sway * 0.5)} 0 -36)`);
+  set(G.hairBack, `translate(0 -30) rotate(${f(p.nr)}) translate(0 -3) rotate(${f(p.hd + breath * 0.6)}) scale(${HEAD}) rotate(${f(sway * 0.5)} 0 -36)`);
   set(G.locks, `rotate(${f(sway * 0.3)} 0 -38)`);
   set(G.uaL, `translate(-13.5 -27) rotate(${f(p.ual)})`); set(G.faL, `translate(0 14) rotate(${f(p.fal)})`);
   set(G.uaR, `translate(13.5 -27) rotate(${f(p.uar)})`); set(G.faR, `translate(0 14) rotate(${f(p.far)})`);
@@ -341,7 +387,7 @@ export function initSophie(getCtx: () => SophieContext): void {
   let pose: Pose = { ...BASE };
   let prev = { hd: 0, tr: 0, hr: 0 };
   const face = (cls: string): void => {
-    root.classList.remove('f-wow');
+    root.classList.remove(...MOODS.map(m => 'f-' + m));
     if (cls) root.classList.add('f-' + cls);
   };
 
@@ -352,8 +398,12 @@ export function initSophie(getCtx: () => SophieContext): void {
     bubble.textContent = text;
     bubble.classList.add('on');
     bubble.classList.toggle('left', x > innerWidth - 170);
+    if (!root.classList.contains('dragging')) face(moodOf(text));
     clearTimeout(bubbleT);
-    bubbleT = window.setTimeout(() => bubble.classList.remove('on'), ms);
+    bubbleT = window.setTimeout(() => {
+      bubble.classList.remove('on');
+      if (!root.classList.contains('dragging') && !busy) face('');
+    }, ms);
   };
 
   /* ----- frame loop: tweens + procedural motion ----- */
