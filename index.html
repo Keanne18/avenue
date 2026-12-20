@@ -40,6 +40,8 @@
 
 <section id="v-tool" class="hide"></section>
 
+<section id="v-vault" class="hide"></section>
+
 <section id="v-calendar">
  <div class="calwrap">
   <aside class="side" id="side">
@@ -78,8 +80,9 @@
   <div id="tkList"></div>
   <button class="tg-new" id="tgNew" type="button">+ Add new group</button>
  </div>
+ <div class="card tk-log" id="tkLog"></div>
 
- <div class="bar" style="margin-top:28px"><h2 style="font-size:22px">Comms reminders</h2><button class="pri small" data-add>+ New event</button></div>
+ <div class="bar" style="margin-top:28px"><h2 style="font-size:22px">Comms reminders</h2><a class="note" href="#calendar" style="margin-left:auto">Add events in the Calendar →</a></div>
  <div class="cols">
   <div class="card"><h3 class="late">Overdue – not ticked off</h3><div id="overdue"></div></div>
   <div class="card"><h3>Today and the next 14 days</h3><div id="soon"></div></div>
@@ -281,6 +284,7 @@
 <datalist id="bandl"><option>All Studio Groups</option><option>Preschool / Recreational</option><option>Performance Teams</option><option>All Studio / Recreational</option><option>Recreational / Hip Hop</option></datalist>
 
 <div id="pop" class="pop hide" role="dialog" aria-label="Event details"></div>
+<div id="tkPop" class="pop tkpop hide" role="dialog" aria-label="Task details"></div>
 
 <script type="module" src="/src/main.ts"></script>
 </body>

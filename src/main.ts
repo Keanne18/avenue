@@ -13,6 +13,8 @@ import { TOOLS, icon, toolOf } from './tools';
 import { readSheet, toDate } from './sheet';
 import { supabaseDb } from './supabase';
 import { initSophie } from './sophie';
+import { initVault, showVault, leaveVault, VAULT_QUIPS } from './vault';
+import { type Task, type LogRange, urgency, heat, initTaskCard, openTaskCard, refreshTaskCard, doneLogHTML } from './taskx';
 
 /* ---------- state ---------- */
 let comms: Comm[] = [], tpls: Template[] = [], links: LinkItem[] = [], cals: Calendar[] = [];
@@ -20,9 +22,8 @@ let events: CalEvent[] = [], bookings: Booking[] = [], teachers: Teacher[] = [],
 let db: Db | null = null, loaded = false;
 let cur = TODAY, view: View = 'month', miniYm = TODAY.slice(0, 7), route = 'home';
 let notes: Record<string, string> = {}, rGroup = '';
-interface Task { id: string; title: string; due?: string; notes?: string; done?: boolean; created: number; group?: string }
 interface TGroup { id: string; name: string; color: string; order: number }
-let tasks: Task[] = [], groups: TGroup[] = [], tkEdit = '', pending: Task[] = [];
+let tasks: Task[] = [], groups: TGroup[] = [], pending: Task[] = [], logRange: LogRange = 'week';
 let editing: Comm | null = null, form: FormState | null = null, drag: DragState | null = null;
 type SortKey = 'id' | 'title' | 'eventDate' | 'sendDate' | 'audience' | 'status';
 let sortK: SortKey = 'eventDate';
@@ -897,26 +898,26 @@ function dueTag(d?: string): string {
   const txt = n < 0 ? 'Overdue · ' + short(d) : n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : short(d);
   return `<span class="due ${cls}">${esc(txt)}</span>`;
 }
-function taskRow(t: Task): string {
-  if (tkEdit === t.id) {
-    const opts = allGroups().map(g => `<option value="${esc(g.id)}" ${g.id === groupOfTask(t) ? 'selected' : ''}>${esc(g.name)}</option>`).join('');
-    return `<form class="tk-row edit" data-tke="${esc(t.id)}">
-    <input name="title" value="${esc(t.title)}" aria-label="Task" required data-k="e:title">
-    <input name="due" type="date" value="${esc(t.due || '')}" aria-label="Due date" data-k="e:due">
-    <input name="notes" value="${esc(t.notes || '')}" placeholder="Notes (optional)" aria-label="Notes" data-k="e:notes">
-    <select name="group" aria-label="Group" data-k="e:group">${opts}</select>
-    <div class="acts" style="margin:0"><button class="pri small">Save</button><button class="small" type="button" data-tkcancel>Cancel</button></div></form>`;
-  }
-  return `<div class="tk-row${t.done ? ' done' : ''}">
-    <input type="checkbox" data-tkdone="${esc(t.id)}" ${t.done ? 'checked' : ''} aria-label="Mark “${esc(t.title)}” done">
-    <div class="tk-t" data-tkedit="${esc(t.id)}" title="Tap to edit"><span>${esc(t.title)}</span>${t.notes ? `<small>${esc(t.notes)}</small>` : ''}</div>
+const OPEN_IC = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>';
+function taskRow(t: Task, score = -1): string {
+  const subs = t.subs || [], nd = subs.filter(x => x.done).length, notes = !!(t.notes || '').trim();
+  const meta = (t.star ? '<em class="tk-star" title="Important">★</em>' : '')
+    + (subs.length ? `<em class="tk-subn${nd === subs.length ? ' all' : ''}" title="Subitems done">↳ ${nd}/${subs.length}</em>` : '')
+    + (notes ? '<em class="tk-noten" title="Has notes">✎ notes</em>' : '');
+  return `<div class="tk-row${t.done ? ' done' : ''}" data-row="${esc(t.id)}"${score >= 0 ? ` style="--heat:${heat(score).toFixed(2)}"` : ''}>
+    <input type="checkbox" class="tk-cb" data-tkdone="${esc(t.id)}" ${t.done ? 'checked' : ''} aria-label="Mark “${esc(t.title)}” done">
+    <div class="tk-t" data-tkopen="${esc(t.id)}" role="button" tabindex="0"><span class="tk-title">${esc(t.title)}</span>${meta ? `<span class="tk-meta">${meta}</span>` : ''}</div>
     ${dueTag(t.done ? undefined : t.due)}
-    <button class="small x" data-tkdel="${esc(t.id)}" aria-label="Delete “${esc(t.title)}”">✕</button></div>`;
+    <button class="tk-open" data-tkopen="${esc(t.id)}" title="Open task – subitems &amp; notes">${OPEN_IC}Open</button>
+    <button class="x" data-tkdel="${esc(t.id)}" aria-label="Delete “${esc(t.title)}”">✕</button></div>`;
 }
 function groupHTML(g: TGroup): string {
-  const mine = tasks.filter(t => groupOfTask(t) === g.id);
-  const open = mine.filter(t => !t.done).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.created - b.created);
-  const done = mine.filter(t => t.done).sort((a, b) => b.created - a.created);
+  const mine = tasks.filter(t => groupOfTask(t) === g.id && !t.archived);
+  // Quietly most-urgent first (overdue, due soon, starred, "urgent"-sounding, waiting a while…)
+  const sc = new Map(mine.map(t => [t.id, urgency(t, TODAY)]));
+  const open = mine.filter(t => !t.done).sort((a, b) => sc.get(b.id)! - sc.get(a.id)! || (a.due || '9999').localeCompare(b.due || '9999') || a.created - b.created);
+  const done = mine.filter(t => t.done).sort((a, b) => (b.doneAt || b.created) - (a.doneAt || a.created));
+  const pct = mine.length ? Math.round(done.length / mine.length * 100) : 0;
   const isFolded = folded.includes(g.id);
   const name = tgRename === g.id
     ? `<form class="tg-ren" data-tgren="${esc(g.id)}"><input name="name" value="${esc(g.name)}" aria-label="Group name" maxlength="60" data-k="r:${esc(g.id)}" required></form>`
@@ -926,18 +927,19 @@ function groupHTML(g: TGroup): string {
     <button class="tg-fold" data-tgfold="${esc(g.id)}" aria-expanded="${!isFolded}" aria-label="${isFolded ? 'Show' : 'Hide'} ${esc(g.name)}">${icon('next', 'ic chev')}</button>
     ${name}
     <span class="tg-n">${open.length} open${done.length ? ` · ${done.length} done` : ''}</span>
+    ${mine.length ? `<span class="tg-prog" title="${pct}% done"><i style="width:${pct}%"></i></span>` : ''}
     <span class="tg-sp"></span>
     <button class="tg-btn tg-dot" data-tgcolor="${esc(g.id)}" title="Change colour" aria-label="Change colour of ${esc(g.name)}"><i></i></button>
     <button class="tg-btn" data-tgdel="${esc(g.id)}" data-n="${mine.length}" title="Delete group" aria-label="Delete group ${esc(g.name)}">✕</button>
    </div>
    ${isFolded ? '' : `<div class="tg-b">
-    ${open.map(taskRow).join('')}
+    ${open.map(t => taskRow(t, sc.get(t.id))).join('')}
     <form class="tg-add" data-tgadd="${esc(g.id)}" autocomplete="off">
      <input name="title" placeholder="+ Add task" aria-label="New task in ${esc(g.name)}" data-k="a:${esc(g.id)}:title">
      <input name="due" type="date" aria-label="Due date (optional)" title="Due date (optional)" data-k="a:${esc(g.id)}:due">
      <button class="pri small">Add</button>
     </form>
-    ${done.length ? `<details class="tk-done" ${openDone.includes(g.id) ? 'open' : ''} data-tgdone="${esc(g.id)}"><summary>Completed <span>${done.length}</span></summary>${done.map(taskRow).join('')}<button class="small ghost" data-tgclear="${esc(g.id)}" type="button">Clear completed</button></details>` : ''}
+    ${done.length ? `<details class="tk-done" ${openDone.includes(g.id) ? 'open' : ''} data-tgdone="${esc(g.id)}"><summary>Completed <span>${done.length}</span></summary>${done.map(t => taskRow(t)).join('')}<button class="small ghost" data-tgclear="${esc(g.id)}" type="button" title="Tidy them away – they stay in Done &amp; dusted">Tidy away completed</button></details>` : ''}
    </div>`}
   </section>`;
 }
@@ -964,6 +966,30 @@ function renderTasks(): void {
   if (ed && (focusEditor || !f)) { focusEditor = false; ed.focus(); ed.select(); }
   else if (f) { f.focus(); if (caret != null) try { f.setSelectionRange(caret, caret); } catch { /* date inputs */ } }
   $('#tkWhere').textContent = tkLocal() ? 'The database is not connected, so tasks are saved in this browser only.' : '';
+  renderDoneLog();
+  refreshTaskCard();
+}
+function renderDoneLog(): void {
+  $('#tkLog').innerHTML = doneLogHTML(tasks, allGroups(), groupOfTask, TODAY, logRange);
+}
+$('#tkLog').addEventListener('click', e => {
+  const r = closest(e, '[data-lr]')?.dataset.lr as LogRange | undefined;
+  if (r) { logRange = r; renderDoneLog(); }
+});
+/** A tiny burst of sparkles from the tick box (CSS only, removed on the next redraw). */
+function sparkle(row: HTMLElement): void {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const box = row.querySelector('.tk-cb');
+  if (!box) return;
+  const r = box.getBoundingClientRect(), rr = row.getBoundingClientRect();
+  const cols = ['#14B6F8', '#F860C8', '#8f8ff5', '#F5B301'];
+  for (let i = 0; i < 8; i++) {
+    const s = document.createElement('i');
+    const a = (i / 8) * Math.PI * 2;
+    s.className = 'tk-spark';
+    s.style.cssText = `left:${r.left - rr.left + r.width / 2}px;top:${r.top - rr.top + r.height / 2}px;--dx:${Math.cos(a) * 22}px;--dy:${Math.sin(a) * 22}px;background:${cols[i % 4]}`;
+    row.appendChild(s);
+  }
 }
 function newGroupColor(): string {
   const used = groups.map(g => g.color);
@@ -979,9 +1005,14 @@ $('#tgNew').onclick = async () => {
 };
 const saveGroup = (id: string, patch: Partial<TGroup>): Promise<boolean> => tkPut('taskGroups', [{ ...groupById(id), ...patch }]);
 $('#v-todo').addEventListener('change', e => {
-  const id = (e.target as HTMLElement).dataset?.tkdone;
+  const box = e.target as HTMLInputElement, id = box.dataset?.tkdone;
   const t = id && tasks.find(x => x.id === id);
-  if (t) void putTasks([{ ...t, done: (e.target as HTMLInputElement).checked }]);
+  if (!t) return;
+  if (box.checked) {
+    const row = box.closest<HTMLElement>('.tk-row');
+    if (row) { row.classList.add('completing'); sparkle(row); }
+    setTimeout(() => void putTasks([{ ...t, done: true, doneAt: Date.now() }]), 450);
+  } else void putTasks([{ ...t, done: false, doneAt: undefined, archived: false }]);
 });
 $('#v-todo').addEventListener('toggle', e => {
   const d = e.target as HTMLDetailsElement;
@@ -991,9 +1022,8 @@ $('#v-todo').addEventListener('toggle', e => {
 $('#v-todo').addEventListener('click', e => {
   const del = closest(e, '[data-tkdel]')?.dataset.tkdel;
   if (del) { void tkDrop('tasks', [del]); return; }
-  if (closest(e, '[data-tkcancel]')) { tkEdit = ''; renderTasks(); return; }
-  const ed = closest(e, '[data-tkedit]')?.dataset.tkedit;
-  if (ed) { tkEdit = ed; tgRename = ''; focusEditor = true; renderTasks(); return; }
+  const op = closest(e, '[data-tkopen]');
+  if (op?.dataset.tkopen) { openTaskCard(op.dataset.tkopen, op.closest<HTMLElement>('.tk-row, .lg-it') || op); return; }
   const fold = closest(e, '[data-tgfold]')?.dataset.tgfold;
   if (fold) {
     folded = folded.includes(fold) ? folded.filter(x => x !== fold) : [...folded, fold];
@@ -1001,11 +1031,11 @@ $('#v-todo').addEventListener('click', e => {
     renderTasks(); return;
   }
   const ren = closest(e, '[data-tgname]')?.dataset.tgname;
-  if (ren) { tgRename = ren; tkEdit = ''; focusEditor = true; renderTasks(); return; }
+  if (ren) { tgRename = ren; focusEditor = true; renderTasks(); return; }
   const col = closest(e, '[data-tgcolor]')?.dataset.tgcolor;
   if (col) { const g = groupById(col); void saveGroup(col, { color: G_COLORS[(G_COLORS.indexOf(g.color) + 1) % G_COLORS.length] }); return; }
   const clr = closest(e, '[data-tgclear]')?.dataset.tgclear;
-  if (clr) { void tkDrop('tasks', tasks.filter(t => t.done && groupOfTask(t) === clr).map(t => t.id)); return; }
+  if (clr) { void putTasks(tasks.filter(t => t.done && !t.archived && groupOfTask(t) === clr).map(t => ({ ...t, archived: true }))); toast('Tidied away – still in Done & dusted'); return; }
   const gd = closest(e, '[data-tgdel]');
   if (gd?.dataset.tgdel) {
     const id = gd.dataset.tgdel, n = Number(gd.dataset.n || 0);
@@ -1044,13 +1074,6 @@ $('#v-todo').addEventListener('submit', e => {
     if (name) void saveGroup(id, { name }); else renderTasks();
     return;
   }
-  if (form.dataset.tke) {
-    e.preventDefault();
-    const t = tasks.find(x => x.id === form.dataset.tke);
-    if (!t || !val('title')) return;
-    tkEdit = '';
-    void putTasks([{ ...t, title: val('title'), due: val('due'), notes: val('notes'), group: val('group') || groupOfTask(t) }]);
-  }
 });
 // Leaving the rename box saves it, like a spreadsheet cell.
 $('#v-todo').addEventListener('focusout', e => {
@@ -1060,7 +1083,18 @@ $('#v-todo').addEventListener('focusout', e => {
   setTimeout(() => { if (tgRename === form.dataset.tgren && form.isConnected) form.requestSubmit(); }, 0);
 });
 $('#v-todo').addEventListener('keydown', e => {
-  if (e.key === 'Escape' && (tgRename || tkEdit)) { tgRename = ''; tkEdit = ''; renderTasks(); }
+  if (e.key === 'Escape' && tgRename) { tgRename = ''; renderTasks(); }
+  const op = (e.target as HTMLElement).closest<HTMLElement>('.tk-t[data-tkopen]');
+  if (op && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openTaskCard(op.dataset.tkopen!, op.closest<HTMLElement>('.tk-row') || op); }
+});
+initTaskCard($('#tkPop'), {
+  get: id => tasks.find(t => t.id === id),
+  groups: allGroups,
+  groupOf: groupOfTask,
+  save: t => putTasks([t]),
+  remove: id => { void tkDrop('tasks', [id]); toast('Task deleted'); },
+  people: () => [...new Set(['Sophie', ...teachers.map(t => t.name).filter(Boolean), 'Team'])],
+  toast,
 });
 
 /* Excel / CSV import: Task, Due date, Notes and Group columns (by header name), or A–D in that order. */
@@ -1162,7 +1196,7 @@ function renderHome(): void {
   renderHeroNotes();
   $('#tiles').innerHTML = TOOLS.map(t => `
    <div class="tile" style="--c:${t.color}">
-    <a class="tmain" href="${t.url.startsWith('#') ? esc(t.url) : '#tool/' + t.id}"><i>${icon(t.icon)}</i><b>${esc(t.name)}</b><small>${esc(t.sub)}</small></a>
+    <a class="tmain" href="${t.url.startsWith('#') ? esc(t.url) : '#tool/' + t.id}"><i>${icon(t.icon)}</i><b>${esc(t.name)}</b><small>${esc(t.id === 'vault' ? VAULT_QUIPS[Math.floor(Math.random() * VAULT_QUIPS.length)] : t.sub)}</small></a>
     ${t.url.startsWith('#') ? '' : `<a class="tgo" ${extOrHash(t.url)} aria-label="Open ${esc(t.name)} in a new tab" title="Open ${esc(t.name)}">${icon('ext')}</a>`}
    </div>`).join('') + `
    <div class="tile" style="--c:#1A9FDB"><a class="tmain" href="#links"><i>${icon('folder')}</i><b>Resources</b><small>All studio links</small></a></div>
@@ -1551,7 +1585,7 @@ $('#q').addEventListener('input', renderReg);
 for (const s of ['#a_color']) $(s).innerHTML = PAL.map(([c, n]) => `<option value="${c}">${n}</option>`).join('');
 
 /* ---------- routing ---------- */
-const ROUTES = ['home', 'tool', 'calendar', 'todo', 'register', 'templates', 'links', 'info'];
+const ROUTES = ['home', 'tool', 'vault', 'calendar', 'todo', 'register', 'templates', 'links', 'info'];
 function go(): void {
   const h = location.hash.slice(1);
   route = h.startsWith('tool/') ? h : ROUTES.includes(h) ? h : 'home';
@@ -1564,10 +1598,12 @@ function go(): void {
   });
   if (view === 'calendar') { weekScrolled = false; renderCal(); }
   if (view === 'home') renderHome();
+  if (view === 'vault') showVault(); else leaveVault(); // leaving the Vault locks it
   document.body.classList.toggle('on-home', route === 'home'); // Sophie only lives on the home page
   renderTool();
   scrollTo(0, 0);
 }
+initVault($('#v-vault'), { toast, copy });
 addEventListener('hashchange', go);
 
 function renderAll(): void {
