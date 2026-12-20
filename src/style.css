@@ -424,11 +424,20 @@ button.pri:hover{filter:brightness(1.05)}
 .hero::before,.hero-badge{display:none!important}
 .hero::after{opacity:.06}
 .hmark{position:absolute;right:-30px;top:50%;width:min(340px,48%);aspect-ratio:1;transform:translateY(-50%) rotate(-8deg);pointer-events:none;z-index:0;
- background:linear-gradient(135deg,var(--cyan),#9C8CF7 55%,var(--hot));
- -webkit-mask:url("/brand/avenue-mark.png") center/contain no-repeat;mask:url("/brand/avenue-mark.png") center/contain no-repeat;
- opacity:light-dark(.2,.24);animation:drift 14s ease-in-out infinite alternate}
+ /* one wide, soft gradient that glides back and forth – no repeating tiles, so no stripes */
+ background:linear-gradient(120deg,var(--cyan) 0%,#9C8CF7 35%,var(--hot) 65%,#FFB3DE 100%) 0% 0%/220% 220% no-repeat;
+ -webkit-mask:url("/brand/avenue-mark.svg") center/contain no-repeat;mask:url("/brand/avenue-mark.svg") center/contain no-repeat;
+ opacity:light-dark(.24,.28);will-change:transform;
+ animation:hfloat 9s ease-in-out infinite,hshine 8s ease-in-out infinite alternate;backface-visibility:hidden}
 @supports not (opacity:light-dark(.2,.24)){.hmark{opacity:.22}}
-@keyframes drift{to{transform:translateY(-54%) rotate(-4deg) scale(1.03)}}
+/* gentle float: bob up and down, sway, and "breathe" – smooth, never fast */
+@keyframes hfloat{
+ 0%,100%{transform:translateY(-50%) rotate(-8deg) scale(1)}
+ 25%{transform:translateY(-55%) rotate(-4deg) scale(1.04)}
+ 50%{transform:translateY(-52%) rotate(-1deg) scale(1.06)}
+ 75%{transform:translateY(-47%) rotate(-5deg) scale(1.03)}}
+/* colours slowly flowing through the A */
+@keyframes hshine{to{background-position:100% 100%}}
 .hero h1.hero-title{margin-top:0;gap:12px 20px}
 .hero-title img{height:clamp(54px,8vw,96px)}
 .hero h1.hero-title span:last-child{font-size:clamp(32px,5vw,58px)}
@@ -447,7 +456,7 @@ a.hn:hover{transform:translateY(-1px);background:color-mix(in srgb,var(--card) 8
 .hn.next{font-weight:500}
 @keyframes pulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,#E5484D 0%,transparent)}}
 @media(max-width:560px){.hero{padding:22px 18px 20px}.hero h1.hero-title{gap:10px}.hero-title img{height:34px}.hero h1.hero-title span:last-child{font-size:25px}.hmark{width:62%;right:-40px;top:24%;opacity:.16}.hn{font-size:12.5px}}
-.hmark{filter:blur(.6px)}
+
 /* ---------- cartoon Sophie (jointed SVG) ---------- */
 body:not(.on-home) .sophie,body:not(.on-home) .sph-back{display:none}
 .sophie{position:absolute;left:0;top:0;z-index:30;pointer-events:none;will-change:transform}
@@ -775,3 +784,51 @@ body.tdragging{overflow:hidden;user-select:none;-webkit-user-select:none}
 .cm-reset{display:block;margin:2px auto 2px;background:none;min-height:30px;font-size:12.5px;color:var(--mut);text-decoration:underline}
 @media(max-width:600px){.calmenu{left:0!important;right:0;bottom:0;top:auto!important;width:100%;border-radius:22px 22px 0 0;padding:12px 14px 28px;box-shadow:0 0 0 100vmax rgba(12,12,14,.45)}.cm-sw{gap:12px}.cm-sw button,.cm-plus,.cm-own{width:34px;height:34px}}
 @media(prefers-reduced-motion:reduce){.calmenu{animation:none}}
+
+/* ---------- home: featured Events Calendar + teacher booking panel (compact) ---------- */
+.feat{display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:12px;margin-top:18px;align-items:start}
+.fcal{display:flex;flex-direction:column;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;box-shadow:var(--sh);position:relative;overflow:hidden}
+.fcal::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,var(--purple),var(--hot),var(--cyan))}
+.fc-h{display:flex;align-items:center;gap:8px}
+.fc-t{display:flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none}
+.fc-t b{font:700 16px var(--hd)}
+.fc-t:hover b{text-decoration:underline}
+.fc-ic{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:color-mix(in srgb,var(--purple) 18%,var(--card));color:var(--purple);flex:none}
+.fc-ic svg{width:17px;height:17px}
+.fc-nav{display:flex;align-items:center;gap:2px;margin-left:6px}
+.fc-nav span{font-size:13px;font-weight:600;min-width:72px;text-align:center}
+.fc-nav button{background:none;min-height:28px;width:28px;padding:0;border-radius:999px;font-size:17px;line-height:1}
+.fc-nav button:hover{background:var(--soft)}
+.fc-go{margin-left:auto;font-weight:600;font-size:12.5px;padding:6px 12px;border-radius:999px;background:var(--soft);color:var(--ink);text-decoration:none;white-space:nowrap}
+.fc-go em{font-style:normal;display:inline-block;transition:transform .18s}
+.fc-go:hover{background:var(--ink);color:var(--card)}
+.fc-go:hover em{transform:translateX(3px)}
+.fc-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.fc-dow{background:var(--soft);text-align:center;font-size:10px;font-weight:600;color:var(--mut);padding:3px 0}
+.fc-d{background:var(--card);min-height:40px;padding:2px 3px 3px;display:flex;flex-direction:column;gap:1px;min-width:0;cursor:pointer;transition:background .12s}
+.fc-d:hover{background:var(--soft)}
+.fc-d b{font-size:10.5px;font-weight:600;line-height:1.4}
+.fc-d.out{background:light-dark(#F9F9F7,#131316)}.fc-d.out b{opacity:.4}
+.fc-d.hol{background:var(--pale)}
+.fc-d.today b{align-self:flex-start;background:var(--rose);color:#fff;border-radius:999px;padding:0 5px}
+.fc-d i{display:block;font-style:normal;font-size:9px;line-height:1.3;padding:0 3px;border-radius:3px;background:color-mix(in srgb,var(--c) 22%,var(--card));border-left:2px solid var(--c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fbook{background:linear-gradient(160deg,color-mix(in srgb,#5FA8A0 16%,var(--card)),var(--card) 60%);border:1px solid color-mix(in srgb,#5FA8A0 35%,var(--line));border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.fb-tag{align-self:flex-start;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:light-dark(#2F7A72,#7FD0C6);background:color-mix(in srgb,#5FA8A0 18%,transparent);padding:3px 9px;border-radius:999px}
+.fbook h3{margin:0;font:700 16px/1.25 var(--hd)}
+.fbook p{margin:0;font-size:12.5px;color:var(--mut);line-height:1.45}
+.fb-btn{width:100%;min-height:38px;font-size:13.5px}
+.fb-next h4{margin:4px 0 4px;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.fb-next a{display:flex;gap:8px;align-items:stretch;padding:5px 6px;border-radius:9px;color:var(--ink);text-decoration:none;font-size:12.5px}
+.fb-next a:hover{background:var(--soft)}
+.fb-next a i{width:3px;border-radius:3px;background:var(--c);flex:none}
+.fb-next small{display:block;color:var(--mut);font-size:11.5px}
+@media(max-width:900px){.feat{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.fc-gotx{display:none}.fc-t b{font-size:15px}.fc-nav{margin-left:0}.fc-nav span{min-width:62px}.fc-d{min-height:34px;align-items:center;padding:2px 1px}.fc-d i{font-size:0;height:4px;width:80%;padding:0;border:0;background:var(--c)}}
+.sw-own{position:relative;overflow:hidden}.sw-own input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;padding:0;border:0;min-height:0}
+
+/* "• Studio HQ" lines up with the middle of the AVENUE letters (they sit in rows 26–93 of the
+   98px-tall logo, so their middle is ~10.7% below the image's middle) */
+.hero h1.hero-title{--wm:clamp(54px,8vw,96px)}
+.hero-title img{height:var(--wm)}
+.hero-title .hdot,.hero h1.hero-title span:last-child{transform:translateY(calc(var(--wm) * .107))}
+@media(max-width:560px){.hero h1.hero-title{--wm:34px}}

@@ -631,8 +631,10 @@ $('#tList').addEventListener('click', e => {
 function swatchHTML(selected: string, attr: string): string {
   const sel = (selected || '').toLowerCase();
   const custom = sel && !SWATCHES.some(c => c.toLowerCase() === sel);
+  const val = esc(selected && /^#[0-9a-f]{6}$/i.test(selected) ? selected : '#d77ba9');
   return SWATCHES.map(c => `<button type="button" class="sw${c.toLowerCase() === sel ? ' on' : ''}" style="--c:${c}" ${attr}="${c}" aria-label="Colour ${c}" title="${c}"></button>`).join('')
-    + `<label class="sw sw-custom${custom ? ' on' : ''}" title="Pick any colour" style="--c:${custom ? esc(selected) : 'transparent'}"><input type="color" value="${esc(selected && /^#[0-9a-f]{6}$/i.test(selected) ? selected : '#d77ba9')}" ${attr}-custom aria-label="Pick any colour">+</label>`;
+    + (custom ? `<label class="sw sw-own on" title="Your colour – tap to adjust" style="--c:${esc(selected)}"><input type="color" value="${val}" ${attr}-custom aria-label="Adjust your colour"></label>` : '')
+    + `<label class="sw sw-custom" title="Pick any colour" style="--c:transparent"><input type="color" value="${val}" ${attr}-custom aria-label="Pick any colour">+</label>`;
 }
 /** Redraw every label picker and colour-swatch picker from its hidden input. */
 function paintPickers(): void {
@@ -1388,9 +1390,10 @@ function renderHome(): void {
   const long = new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   $('#greet').innerHTML = `<span>${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'}</span><b>${esc(long)}</b>`;
   renderHeroNotes();
-  // Dashboards A–Z
+  renderFeatCal();
+  // Dashboards A–Z (the Events Calendar has its own big card above)
   const tiles: [string, string][] = [
-    ...TOOLS.map((t): [string, string] => [t.name, `
+    ...TOOLS.filter(t => t.id !== 'calendar').map((t): [string, string] => [t.name, `
    <div class="tile" style="--c:${t.color}">
     <a class="tmain" href="${t.url.startsWith('#') ? esc(t.url) : '#tool/' + t.id}"><i>${icon(t.icon)}</i><b>${esc(t.name)}</b><small>${esc(t.id === 'vault' ? VAULT_QUIPS[Math.floor(Math.random() * VAULT_QUIPS.length)] : t.sub)}</small></a>
     ${t.url.startsWith('#') ? '' : `<a class="tgo" ${extOrHash(t.url)} aria-label="Open ${esc(t.name)} in a new tab" title="Open ${esc(t.name)}">${icon('ext')}</a>`}
@@ -1400,6 +1403,50 @@ function renderHome(): void {
   ];
   $('#tiles').innerHTML = tiles.sort((a, b) => az(a[0], b[0])).map(x => x[1]).join('');
 }
+/** Home page: this month's Events Calendar at a glance; a click opens the real calendar on that day. */
+let fcYm = TODAY.slice(0, 7);
+function renderFeatCal(): void {
+  const [y, m1] = fcYm.split('-').map(Number), m = m1 - 1;
+  const first = new Date(y, m, 1);
+  $('#fcMonth').textContent = first.toLocaleDateString('en-AU', { month: 'short', year: 'numeric' });
+  $('#fcIcon').innerHTML = icon('calendar');
+  const by: Record<string, CalItem[]> = {};
+  for (const x of items()) if (x.src !== 'h') (by[x.d] ??= []).push(x);
+  const start = new Date(first);
+  const tip = (x: CalItem): string => (x.start && !x.allDay ? fmtT(x.start) + ' ' : '') + x.title;
+  start.setDate(1 - ((first.getDay() + 6) % 7));
+  let h = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<span class="fc-dow">${d}</span>`).join('');
+  for (let i = 0; i < 42; i++) {
+    const dt = new Date(start);
+    dt.setDate(start.getDate() + i);
+    if (i === 35 && dt.getMonth() !== m) break;
+    const s = ymd(dt), hol = shown('hol') && holMap[s];
+    const list = (by[s] || []).sort((a, b) => (a.allDay ? 0 : 1) - (b.allDay ? 0 : 1) || toMin(a.start) - toMin(b.start));
+    h += `<span class="fc-d${dt.getMonth() !== m ? ' out' : ''}${s === TODAY ? ' today' : ''}${hol ? ' hol' : ''}" data-fcday="${s}"${hol ? ` title="${esc(hol)}"` : ''}><b>${dt.getDate()}</b>${list.map(x => `<i style="--c:${esc(x.color)}" title="${esc(tip(x))}">${esc(x.title)}</i>`).join('')}</span>`;
+  }
+  $('#fcGrid').innerHTML = h;
+  const next = bookings.filter(b => b.date >= TODAY && b.status !== 'Cancelled')
+    .sort((a, b) => (a.date + (a.start || '') < b.date + (b.start || '') ? -1 : 1)).slice(0, 3);
+  $('#fbNext').innerHTML = next.length
+    ? `<h4>Coming up</h4>${next.map(b => `<a href="#calendar" data-fcday="${esc(b.date)}" style="--c:${esc(teacherOf(b.teacher)?.color || '#5FA8A0')}"><i></i><span><b>${esc(teacherOf(b.teacher)?.name || b.teacherName || 'Lesson')}</b> · ${esc(b.student || 'Private lesson')}<small>${esc(b.date === TODAY ? 'Today' : short(b.date))} ${esc(fmtT(b.start))}${b.studio ? ' · ' + esc(b.studio) : ''}</small></span></a>`).join('')}`
+    : '';
+}
+document.addEventListener('click', e => {
+  const d = closest(e, '[data-fcday]')?.dataset.fcday;
+  if (!d || !closest(e, '#feat')) return;
+  cur = d; miniYm = d.slice(0, 7);
+  if (!phone()) view = 'month';
+  if (location.hash !== '#calendar') location.hash = '#calendar';
+});
+const fcShift = (n: number): void => {
+  const d = parse(fcYm + '-01');
+  d.setMonth(d.getMonth() + n);
+  fcYm = ymd(d).slice(0, 7);
+  renderFeatCal();
+};
+$('#fcPrev').onclick = () => fcShift(-1);
+$('#fcNext').onclick = () => fcShift(1);
+$('#fbBook').onclick = () => { location.hash = '#calendar'; openBooking(null, TODAY, ''); };
 function feedHTML(kinds?: Kind[], bookingsOnly?: boolean, empty = ''): string {
   const end = addD(TODAY, 21);
   if (bookingsOnly) {
