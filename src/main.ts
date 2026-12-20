@@ -406,15 +406,45 @@ function hourlyFor(t: Teacher | undefined, mins: number): number | '' {
   if (r['60'] != null) return r['60'];
   return list.length ? Math.round(list[0][1] * 60 / list[0][0] * 100) / 100 : '';
 }
-let tEditing = '';
+let tEditing = '', tSkills: string[] = [];
+const SKILL_PICKS = ['Lyrical', 'Contemporary', 'Jazz', 'Technique', 'Ballet', 'Hip Hop', 'Tap', 'Acro', 'Musical Theatre', 'Commercial', 'Singing', 'Stretch & Flex'];
+const SKILL_COLS = ['#D77BA9', '#A98BC5', '#1A9FDB', '#5FA8A0', '#E0B14C', '#C8506B', '#5B7FA6', '#E07A4F'];
+/** Each style always gets the same colour, wherever it shows. */
+const skillColor = (s: string): string => SKILL_COLS[[...s.toLowerCase()].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % SKILL_COLS.length];
+const skillChip = (s: string, x = false): string => `<em class="skc" style="--k:${skillColor(s)}">${esc(s)}${x ? `<button type="button" data-skx="${esc(s)}" aria-label="Remove ${esc(s)}">✕</button>` : ''}</em>`;
+function paintSkills(): void {
+  $('#tSkChips').innerHTML = tSkills.map(s => skillChip(s, true)).join('');
+  const have = new Set(tSkills.map(s => s.toLowerCase()));
+  $('#tSkSug').innerHTML = SKILL_PICKS.filter(s => !have.has(s.toLowerCase())).map(s => `<button type="button" data-skadd="${esc(s)}">+ ${esc(s)}</button>`).join('');
+}
+function addSkill(raw: string): void {
+  for (const part of raw.split(/[,;/]+/)) {
+    const s = part.trim().replace(/\s+/g, ' ').replace(/^\w/, c => c.toUpperCase()).slice(0, 40);
+    if (s && !tSkills.some(x => x.toLowerCase() === s.toLowerCase())) tSkills.push(s);
+  }
+  paintSkills();
+}
+$('#t_skill').addEventListener('keydown', e => {
+  const i = e.target as HTMLInputElement;
+  if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addSkill(i.value); i.value = ''; }
+  else if (e.key === 'Backspace' && !i.value && tSkills.length) { tSkills.pop(); paintSkills(); }
+});
+$('#tSkBox').addEventListener('click', e => {
+  const x = closest(e, '[data-skx]')?.dataset.skx;
+  if (x) { tSkills = tSkills.filter(s => s !== x); paintSkills(); return; }
+  fld('#t_skill').focus();
+});
+$('#tSkSug').addEventListener('click', e => { const a = closest(e, '[data-skadd]')?.dataset.skadd; if (a) addSkill(a); });
+paintSkills();
 function renderTeachers(): void {
   $('#tList').innerHTML = teachers.length
-    ? teachers.map(t => `<div class="trow${tEditing === t.id ? ' editing' : ''}"><i style="background:${esc(t.color)}"></i><span><b>${esc(t.name)}</b><span class="tprices">${rateList(t).map(([m, p]) => `<em>${esc(lenLabel(m))} <b>${esc(money(p))}</b></em>`).join('') || '<em>No prices yet</em>'}</span></span><button class="small" data-edtch="${esc(t.id)}">Edit</button><button class="small ghost" data-deltch="${esc(t.id)}">Remove</button></div>`).join('')
+    ? teachers.map(t => `<div class="trow${tEditing === t.id ? ' editing' : ''}"><i style="background:${esc(t.color)}"></i><span><b>${esc(t.name)}</b><span class="tprices">${rateList(t).map(([m, p]) => `<em>${esc(lenLabel(m))} <b>${esc(money(p))}</b></em>`).join('') || '<em>No prices yet</em>'}</span>${t.skills?.length ? `<span class="tskills">${t.skills.map(s => skillChip(s)).join('')}</span>` : ''}</span><button class="small" data-edtch="${esc(t.id)}">Edit</button><button class="small ghost" data-deltch="${esc(t.id)}">Remove</button></div>`).join('')
     : '<p class="note">No teachers yet. Add each teacher and their private lesson rate.</p>';
 }
 function resetTeacherForm(): void {
   tEditing = '';
   $<HTMLFormElement>('#tForm').reset();
+  tSkills = []; paintSkills();
   fld('#t_color').value = SWATCHES.find(c => !teachers.some(t => t.color === c)) || SWATCHES[0];
   $('#tFormTitle').textContent = 'Add a teacher';
   $('#tSubmit').textContent = 'Add teacher';
@@ -432,7 +462,8 @@ $<HTMLFormElement>('#tForm').addEventListener('submit', async e => {
   const old = teachers.find(t => t.id === tEditing);
   // rate/per mirror the 1-hour (or first) price for anything that still reads a single rate.
   const main = rates['60'] != null ? 60 : +(Object.keys(rates).sort((a, b) => +a - +b)[0] || 60);
-  const t: Teacher = { ...(old || {}), id: old?.id || uid('T'), name, rates, rate: rates[String(main)] ?? '', per: main, color: fld('#t_color').value || SWATCHES[0] };
+  if (fld('#t_skill').value.trim()) { addSkill(fld('#t_skill').value); fld('#t_skill').value = ''; }
+  const t: Teacher = { ...(old || {}), id: old?.id || uid('T'), name, rates, rate: rates[String(main)] ?? '', per: main, skills: [...tSkills], color: fld('#t_color').value || SWATCHES[0] };
   if (await save('teachers/' + t.id, t)) { toast(old ? 'Teacher updated' : 'Teacher added'); resetTeacherForm(); }
 });
 $('#tCancel').onclick = resetTeacherForm;
@@ -445,6 +476,7 @@ $('#tList').addEventListener('click', e => {
     const r = ratesOf(t);
     $$<HTMLInputElement>('#tRates [data-rate]').forEach(i => { i.value = r[i.dataset.rate!] != null ? String(r[i.dataset.rate!]) : ''; });
     fld('#t_color').value = t.color;
+    tSkills = [...(t.skills || [])]; paintSkills();
     $('#tFormTitle').textContent = 'Edit ' + t.name;
     $('#tSubmit').textContent = 'Save changes';
     $('#tCancel').classList.remove('hide');

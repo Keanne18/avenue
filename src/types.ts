@@ -100,6 +100,8 @@ export interface Teacher {
   per?: number;
   /** Price per lesson, by lesson length in minutes ('30', '45', '60', '120'). */
   rates?: Record<string, number>;
+  /** Dance styles / areas they teach, e.g. Lyrical, Jazz, Technique. */
+  skills?: string[];
   color: string;
 }
 

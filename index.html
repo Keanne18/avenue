@@ -232,6 +232,9 @@
    <div><label for="t_name">Name</label><input id="t_name" required placeholder="e.g. Sarah T"></div>
    <div style="grid-column:1/-1"><label>Private lesson prices ($ per lesson) – fill in the lengths they teach</label>
     <div class="rates" id="tRates"></div></div>
+   <div style="grid-column:1/-1"><label for="t_skill">Expertise</label>
+    <div class="skbox" id="tSkBox"><span id="tSkChips" class="skchips"></span><input id="t_skill" maxlength="40" placeholder="Type a style and press Enter…" autocomplete="off"></div>
+    <div class="sksug" id="tSkSug" aria-label="Quick add"></div></div>
   </div>
   <label style="margin-top:10px">Colour</label><input type="hidden" id="t_color"><div class="swatches" data-for="t_color"></div>
   <div class="acts"><button class="pri" id="tSubmit">Add teacher</button><button type="button" class="hide" id="tCancel">Cancel</button></div>
