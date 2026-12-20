@@ -1668,6 +1668,8 @@ $$('.ov').forEach(o => o.addEventListener('click', e => {
 }));
 addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
+  // Esc on an open dropdown list just closes the list, not the whole form
+  try { if (document.querySelector('select:open') || (e.target as Element).closest?.('select')?.matches(':open')) return; } catch { /* older browsers: no :open */ }
   if (popAt) { closePop(); return; }
   $$('.ov').forEach(o => o.classList.add('hide'));
   editing = null;

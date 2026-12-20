@@ -933,3 +933,35 @@ body.tdragging{overflow:hidden;user-select:none;-webkit-user-select:none}
 #bov :where(select){padding-left:36px}
 #bov .pk-btn > span{text-align:center;padding-right:37px}
 #bov .pk-type input{text-align:center;padding-right:37px}
+
+/* ---------- every dropdown on the site: a cute, rounded list (browsers that allow styling it) ---------- */
+@supports (appearance: base-select) {
+  select,.ov select,::picker(select){appearance:base-select}
+  select{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-family:var(--hd);font-weight:500;background-image:none!important}
+  .ov :where(select){padding-right:14px}
+  select::picker-icon{content:'';width:15px;height:15px;flex:none;margin-left:auto;background:var(--rose);
+   mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;
+   transition:rotate .2s ease}
+  select:open::picker-icon{rotate:180deg}
+  select:open{border-color:var(--rose);box-shadow:0 0 0 3px color-mix(in srgb,var(--rose) 18%,transparent)}
+  ::picker(select){border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink);padding:6px;margin:6px 0;
+   box-shadow:0 22px 50px -18px rgba(12,12,14,.45),0 4px 12px rgba(12,12,14,.1);max-height:min(320px,60vh);overflow-y:auto;
+   scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--rose) 40%,transparent) transparent;
+   opacity:1;translate:0 0;transition:opacity .16s ease,translate .16s ease,display .16s allow-discrete,overlay .16s allow-discrete}
+  @starting-style{::picker(select){opacity:0;translate:0 -6px}}
+  option{display:flex;align-items:center;gap:8px;min-height:38px;padding:7px 12px;border-radius:11px;font:500 14.5px var(--hd);cursor:pointer;transition:background .12s}
+  option:hover,option:focus-visible{background:var(--pale);outline:none}
+  option:checked{background:color-mix(in srgb,var(--rose) 13%,var(--card));color:var(--rose);font-weight:600}
+  option::checkmark{content:'✓';order:1;margin-left:auto;color:var(--rose);font-weight:700}
+  option:not(:checked)::checkmark{visibility:hidden}
+  option:empty{display:none}
+  optgroup{font:600 11px var(--hd);letter-spacing:.1em;text-transform:uppercase;color:var(--mut);padding:6px 6px 2px}
+  /* booking form: centred like its boxes */
+  #bov select{justify-content:center;text-align:center}
+  #bov select::picker-icon{margin-left:0;position:absolute;right:12px}
+  #bov select{position:relative;padding-left:36px;padding-right:36px}
+  #bov option{justify-content:center}
+  #bov option::checkmark{position:absolute;right:14px}
+  #bov option{position:relative}
+  @media(prefers-reduced-motion:reduce){::picker(select),select::picker-icon,option{transition:none}}
+}
