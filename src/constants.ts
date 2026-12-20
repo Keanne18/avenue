@@ -3,7 +3,8 @@ import { ymd } from './utils';
 
 export const TODAY = ymd(new Date());
 /** Week/day view: first hour, last hour, pixels per hour. */
-export const H0 = 6, H1 = 22, PX = 48;
+/** The day view runs the whole day (midnight to midnight); STUDIO_CLOSE is the latest a lesson can end. */
+export const H0 = 0, H1 = 24, PX = 48, STUDIO_CLOSE = 22;
 
 export const HOL: [string, string][] = [
   ['2026-12-25', 'Christmas Day'], ['2026-12-26', 'Boxing Day'], ['2027-01-01', "New Year's Day"],

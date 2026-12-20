@@ -7,12 +7,13 @@ import {
   $, $$, addD, closest, diffD, esc, fld, fmtT, fromMin, nice, pad, parse, short, toMin, uid, ymd,
 } from './utils';
 import {
-  BASE, DEFAULT_LABELS, DONE_KINDS, H0, H1, HOL, KC, KF, KINDS, KL, LESSON_LENGTHS, PAL, PX, STATIC_LINKS, SWATCHES, TODAY, holMap,
+  BASE, DEFAULT_LABELS, DONE_KINDS, H0, H1, HOL, STUDIO_CLOSE, KC, KF, KINDS, KL, LESSON_LENGTHS, PAL, PX, STATIC_LINKS, SWATCHES, TODAY, holMap,
 } from './constants';
 import { TOOLS, icon, toolOf } from './tools';
 import { readSheet, toDate } from './sheet';
 import { supabaseDb } from './supabase';
 import { initSophie } from './sophie';
+import { initPickers } from './pickers';
 import { initVault, showVault, leaveVault, VAULT_QUIPS } from './vault';
 import { type Task, type LogRange, urgency, heat, initTaskCard, openTaskCard, refreshTaskCard, doneLogHTML } from './taskx';
 
@@ -60,6 +61,20 @@ const copy = (t: string): void => {
 const az = (a: string, b: string): number => a.localeCompare(b, 'en-AU', { sensitivity: 'base', numeric: true });
 const teacherOf = (id?: string): Teacher | undefined => teachers.find(t => t.id === id);
 const calOf = (id?: string): Calendar | undefined => cals.find(c => c.id === id);
+/** The calendar a sub-calendar sits under, if that calendar still exists. */
+const parentOf = (c?: Calendar): string => {
+  const p = c?.parent;
+  return p && (BASE.some(b => b[0] === p) || cals.some(x => x.id === p && !x.parent)) ? p : '';
+};
+/** Calendars that can have sub-calendars: the built-in ones and your own main calendars, A–Z. */
+const parentChoices = (): [string, string][] =>
+  [...BASE.map(([k, n]): [string, string] => [k, n]), ...cals.filter(c => !parentOf(c)).map((c): [string, string] => [c.id, c.name])].sort((a, b) => az(a[1], b[1]));
+/** A calendar plus the ones directly above or below it (they show and hide together). */
+const calFamily = (k: string): string[] => {
+  const kids = [...(k === 'tasks' ? KINDS.slice(1).map(x => 'k:' + x[0]) : []), ...cals.filter(c => parentOf(c) === k).map(c => c.id)];
+  const up = k.startsWith('k:') ? 'tasks' : parentOf(calOf(k));
+  return [k, ...kids, ...(up ? [up] : [])];
+};
 const labelOf = (id?: string): Label | undefined => (id ? labels.find(l => l.id === id) : undefined);
 /** Studio bookings have their own labels ("b"); calendar events and comms share the others ("e"). */
 type LabelScope = 'e' | 'b';
@@ -109,8 +124,8 @@ function items(): CalItem[] {
     });
   }
   for (const e of events) {
-    if (!shown(e.cal)) continue;
-    const c = calOf(e.cal);
+    const c = calOf(e.cal), up = parentOf(c);
+    if (!shown(e.cal) || (up && !shown(up))) continue;
     let d = e.date;
     const end = e.endDate && e.endDate > d ? e.endDate : d;
     for (let i = 0; d <= end && i < 60; i++) {
@@ -145,11 +160,13 @@ function renderSide(): void {
   const row = (k: string, name: string, color: string, extra = '', cls = ''): string =>
     `<label class="${cls}${calMenuFor === k ? ' menu-on' : ''}" style="--c:${esc(color)}"><input type="checkbox" data-vis="${esc(k)}" ${shown(k) ? 'checked' : ''}><span>${esc(name)}</span>${extra}<button type="button" class="cdots" data-calmenu="${esc(k)}" aria-label="Options for ${esc(name)}" title="Options for ${esc(name)}">⋮</button></label>`;
   // A–Z: the built-in calendars and your own ones together (sub-rows stay under their calendar)
+  const kids = (k: string): string => cals.filter(c => parentOf(c) === k).map(c => row(c.id, c.name, c.color, '', 'sub')).join('');
   const mine: [string, string][] = [
     ...BASE.map(([k, n]): [string, string] => [n, row(k, n, calCol(k))
       + (k === 'tasks' ? KINDS.slice(1).map(([kk, l]) => row('k:' + kk, l, calCol('k:' + kk), '', 'sub')).join('') : '')
+      + kids(k)
       + (k === 'bookings' ? `<button class="lnk" id="openTeachers">Manage teachers & rates (${teachers.length})</button>` : '')]),
-    ...cals.map((c): [string, string] => [c.name, row(c.id, c.name, c.color)]),
+    ...cals.filter(c => !parentOf(c)).map((c): [string, string] => [c.name, row(c.id, c.name, c.color) + kids(c.id)]),
   ];
   $('#myCals').innerHTML = mine.sort((a, b) => az(a[0], b[0])).map(x => x[1]).join('');
   $('#otherCals').innerHTML = row('hol', 'NSW Public Holidays', calCol('hol'));
@@ -165,11 +182,15 @@ function renderCalMenu(): void {
   const m = $('#calMenu'), k = calMenuFor;
   const own = calOf(k), col = calCol(k).toLowerCase();
   const custom = !SWATCHES.some(c => c.toLowerCase() === col);
-  const others = allCalKeys().filter(x => x !== k && !(k === 'tasks' && x.startsWith('k:')) && !(k.startsWith('k:') && x === 'tasks'));
+  const fam = calFamily(k), others = allCalKeys().filter(x => !fam.includes(x));
   const onlyThis = others.every(x => !shown(x));
+  const canParent = !k.startsWith('k:') && k !== 'hol' && !parentOf(own);
+  const hasKids = cals.some(c => parentOf(c) === k);
   m.innerHTML = `<div class="cm-h"><i style="background:${esc(calCol(k))}"></i><b>${esc(calName(k))}</b><button type="button" class="cm-x" data-cmx aria-label="Close">✕</button></div>
    <button type="button" class="cm-it" data-cmonly>${onlyThis ? 'Show all calendars' : 'Display this only'}</button>
+   ${canParent ? '<button type="button" class="cm-it" data-cmsub>Add a sub-calendar</button>' : ''}
    ${own ? `<label class="cm-ren"><span>Name</span><input data-cmname value="${esc(own.name)}" maxlength="60" aria-label="Calendar name"></label>` : ''}
+   ${own && !hasKids ? `<label class="cm-ren"><span>Under</span><select data-cmparent aria-label="Put this calendar under">${parentOpts(own.id, parentOf(own))}</select></label>` : ''}
    ${own ? `<button type="button" class="cm-it cm-del" data-cmdel>${calMenuArm ? 'Tap again to delete “' + esc(own.name) + '”' : 'Delete calendar'}</button>` : ''}
    <div class="cm-sep"></div>
    ${k === 'tasks' ? '<p class="cm-note">Colours all email &amp; BAND task types</p>' : ''}
@@ -222,8 +243,9 @@ $('#calMenu').addEventListener('click', e => {
   const k = calMenuFor;
   if (!k) return;
   if (closest(e, '[data-cmx]')) { closeCalMenu(); return; }
+  if (closest(e, '[data-cmsub]')) { closeCalMenu(); openAddCal(k); return; }
   if (closest(e, '[data-cmonly]')) {
-    const others = allCalKeys().filter(x => x !== k && !(k === 'tasks' && x.startsWith('k:')) && !(k.startsWith('k:') && x === 'tasks'));
+    const fam = calFamily(k), others = allCalKeys().filter(x => !fam.includes(x));
     const showAll = others.every(x => !shown(x));
     for (const x of allCalKeys()) setVis(x, showAll || !others.includes(x));
     renderCal(); renderCalMenu();
@@ -242,6 +264,11 @@ $('#calMenu').addEventListener('click', e => {
 $('#calMenu').addEventListener('change', e => {
   const t = e.target as HTMLInputElement, k = calMenuFor, own = calOf(k);
   if (t.matches('[data-cmcustom]')) { void setCalColor(k, t.value).then(renderCalMenu); return; }
+  if (t.matches('[data-cmparent]') && own) {
+    const { parent: _old, ...rest } = own, p = t.value;
+    void save('calendars/' + own.id, p ? { ...rest, parent: p } : rest, true).then(() => toast(p ? 'Moved under ' + calName(p) : 'Now a main calendar'));
+    return;
+  }
   if (t.matches('[data-cmname]') && own && t.value.trim() && t.value.trim() !== own.name) void save('calendars/' + own.id, { ...own, name: t.value.trim() }, true);
 });
 $('#calMenu').addEventListener('input', e => {
@@ -344,13 +371,14 @@ function renderWeek(by: Record<string, CalItem[]>, n: number): void {
       const w = 100 / (x.lanes || 1);
       return `<div class="blk ${x.done ? 'done' : ''}" style="--c:${esc(x.color)};top:${top}px;height:${ht}px;left:calc(${(x.lane || 0) * w}% + 2px);width:calc(${w}% - 4px)${x.tent ? ';border-left-style:dashed' : ''}"${openAttr(x)}${dragAttr(x)}><b>${esc(x.title)}</b>${esc(fmtT(x.start))}–${esc(fmtT(x.end))}${x.sub ? ' · ' + esc(x.sub) : ''}</div>`;
     }).join('');
-    const nowLine = d === TODAY && nm > H0 * 60 && nm < H1 * 60 ? `<div class="now" style="top:${(nm - H0 * 60) / 60 * PX}px"></div>` : '';
+    const nowLine = d === TODAY && nm > H0 * 60 && nm < H1 * 60 ? `<div class="now" style="top:${(nm - H0 * 60) / 60 * PX}px" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 1.8l2.9 6.6 7.2.7-5.4 4.8 1.6 7.1L12 17.3 5.7 21l1.6-7.1L1.9 9.1l7.2-.7z"/></svg></div>` : '';
     return `<div class="col ${d === TODAY ? 't' : ''}" data-d="${d}" data-drop data-time style="height:${(H1 - H0) * PX}px">${blocks}${nowLine}</div>`;
   }).join('');
   $('#calv').innerHTML = `<div class="wk" style="--n:${n}"><div class="wr wh"><div></div>${head}</div><div class="wr wa"><div>all day</div>${alld}</div><div class="wb" id="wb"><div class="wr"><div class="hrs">${hrs}</div>${colsH}</div></div></div>`;
   const wb = document.querySelector<HTMLElement>('#wb');
   if (wb && !weekScrolled) {
-    wb.scrollTop = (Math.max(H0, Math.min(nm / 60, 15)) - H0 - 1) * PX;
+    // open around 7am, or an hour before now later in the day
+    wb.scrollTop = (Math.max(7, Math.min(nm / 60, 15)) - H0 - 1) * PX;
     weekScrolled = true;
   }
 }
@@ -410,10 +438,57 @@ function clash(b: Booking): Booking | undefined {
   return bookings.find(o => o.id !== b.id && o.date === b.date && o.status !== 'Cancelled' && overlap(o, b)
     && (sameStudio(o, b) || (!!o.teacher && o.teacher === b.teacher)));
 }
-const clashText = (o: Booking): string => {
-  const t = teacherOf(o.teacher);
-  return `Already booked: ${t?.name || o.teacherName || 'a teacher'} with ${o.student || 'a student'}, ${fmtT(o.start)}–${fmtT(o.end)} at ${o.studio || 'the studio'}.`;
-};
+/** The studios a private lesson can be booked in. */
+const STUDIOS = ['Studio 1', 'Studio 2'];
+/** Earliest start (same day, same length) from `from` on where b fits with no clash; '' if none before closing. */
+function nextFree(b: Booking, from: number): string {
+  const dur = toMin(b.end) - toMin(b.start);
+  for (let m = from; m + dur <= STUDIO_CLOSE * 60; m += 15) {
+    const t: Booking = { ...b, start: fromMin(m), end: fromMin(m + dur) };
+    if (!clash(t)) return t.start || '';
+  }
+  return '';
+}
+const firstName = (o: Booking): string => (teacherOf(o.teacher)?.name || o.teacherName || 'Another teacher');
+/**
+ * The cute "that spot's taken" pop-up. Says who has the studio (or the teacher) and offers one-tap fixes.
+ * `fix` gets the corrected booking when a suggestion is picked; without it only "OK" is shown.
+ */
+function showClash(b: Booking, c: Booking, fix?: (nb: Booking) => void): void {
+  const who = esc(firstName(c)), when = `${esc(fmtT(c.start))} – ${esc(fmtT(c.end))}`;
+  const sameT = !!c.teacher && c.teacher === b.teacher && !sameStudio(c, b);
+  $('#clTitle').textContent = sameT ? `${firstName(c)} is already teaching then` : `Oops, ${c.studio || 'that studio'} is taken`;
+  $('#clMsg').innerHTML = sameT
+    ? `They have ${c.student ? esc(c.student) : 'a lesson'} in ${esc(c.studio || 'the studio')} from <b>${when}</b>.`
+    : `<b>${who}</b> has <b>${esc(c.studio || 'the studio')}</b>${c.student ? ' with ' + esc(c.student) : ''} from <b>${when}</b>.`;
+  const acts: string[] = [];
+  const opts: Booking[] = [];
+  if (fix) {
+    if (!sameT) {
+      const other = STUDIOS.find(st => st !== b.studio && !clash({ ...b, studio: st }));
+      if (other) { opts.push({ ...b, studio: other }); acts.push(`<button class="pri" data-clfix="${opts.length - 1}">Use ${esc(other)}</button>`); }
+    }
+    const nf = nextFree(b, toMin(c.end));
+    if (nf) {
+      const dur = toMin(b.end) - toMin(b.start);
+      opts.push({ ...b, start: nf, end: fromMin(toMin(nf) + dur) });
+      acts.push(`<button class="${acts.length ? '' : 'pri'}" data-clfix="${opts.length - 1}">${esc(fmtT(nf))} instead</button>`);
+    }
+  }
+  acts.push(`<button class="ghost" data-clok>${acts.length ? 'Close' : 'OK'}</button>`);
+  $('#clActs').innerHTML = acts.join('');
+  clFix = fix ? (i: number) => fix(opts[i]) : null;
+  showOv('#clov');
+  $<HTMLButtonElement>('#clActs button').focus();
+}
+let clFix: ((i: number) => void) | null = null;
+$('#clov').addEventListener('click', e => {
+  const t = e.target as HTMLElement;
+  const fx = closest(e, '[data-clfix]')?.dataset.clfix;
+  if (fx != null && clFix) { hideOv('#clov'); clFix(+fx); return; }
+  if (closest(e, '[data-clok]') || t.id === 'clov') hideOv('#clov');
+});
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#clov').classList.contains('hide')) { e.stopPropagation(); hideOv('#clov'); } }, true);
 function fillTeachers(sel: HTMLSelectElement, val?: string): void {
   sel.innerHTML = '<option value="">— pick teacher —</option>' + teachers.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
   sel.value = val || '';
@@ -422,14 +497,18 @@ const B_FIELDS = ['student', 'studio', 'date', 'start', 'end', 'rate', 'status',
 function fillBooking(b: Booking): void {
   form = { type: 'b', id: b.id };
   fillTeachers($<HTMLSelectElement>('#b_teacher'), b.teacher);
+  // older bookings may name another room (e.g. "Loftus"): keep it as a choice so nothing is lost
+  const st = b.studio || STUDIOS[0];
+  $('#b_studio').innerHTML = [...STUDIOS, ...(STUDIOS.includes(st) ? [] : [st])].map(x => `<option>${esc(x)}</option>`).join('');
   for (const f of B_FIELDS) fld('#b_' + f).value = String(b[f] ?? '');
+  fld('#b_studio').value = st;
   syncHours();
   paintPickers();
 }
 function openBooking(id: string | null, date = TODAY, time = ''): void {
   const start = time || '16:00';
   const b: Booking | undefined = id ? bookings.find(x => x.id === id)
-    : { id: '', teacher: '', student: '', studio: 'Loftus', date, start, end: fromMin(toMin(start) + 60), rate: '', status: 'Booked', notes: '' };
+    : { id: '', teacher: '', student: '', studio: STUDIOS[0], date, start, end: fromMin(toMin(start) + 60), rate: '', status: 'Booked', notes: '' };
   if (!b) return;
   fillBooking(b);
   if (!id) autoRate();
@@ -492,7 +571,7 @@ function bLive(): void {
     : `${len}${total != null ? ` × $${b.rate}/hr = ${money(total)}` : ''}`;
   const c = clash(b);
   $('#bWarn').classList.toggle('hide', !c);
-  if (c) $('#bWarn').textContent = clashText(c) + ' Change the time or studio.';
+  if (c) $('#bWarn').textContent = `Heads up: ${firstName(c)} has ${c.studio || 'the studio'} ${fmtT(c.start)} – ${fmtT(c.end)}${c.teacher === b.teacher && !sameStudio(c, b) ? ' (same teacher)' : ''}. Tap Save to see free spots.`;
 }
 $('#bov').addEventListener('input', e => {
   const id = (e.target as HTMLElement).id;
@@ -510,7 +589,11 @@ $('#bSave').onclick = async () => {
   const b = readB();
   if (!b.teacher) return toast('Pick a teacher');
   if (!b.date || !b.start || !b.end || toMin(b.end) <= toMin(b.start)) return toast('Check the date and times');
-  if (clash(b)) return toast('That time is already booked');
+  const c = clash(b);
+  if (c) {
+    // put the suggestion into the form so it can be checked, then saved with one more tap
+    return showClash(b, c, nb => { for (const f of ['studio', 'start', 'end'] as const) fld('#b_' + f).value = nb[f] || ''; syncHours(); bLive(); toast('Updated – tap Save to book it ✨'); });
+  }
   if (!b.id) b.id = uid('B');
   if (await save('bookings/' + b.id, b)) { hideOv('#bov'); form = null; }
 };
@@ -770,19 +853,28 @@ function maybeSplitLabels(): void {
 }
 
 /* ---------- custom calendars & events ---------- */
-function openAddCal(): void {
+/** Options for "Put it under": none, or any main calendar (not the calendar itself). */
+function parentOpts(self: string, sel: string): string {
+  return '<option value="">Nothing – a main calendar</option>'
+    + parentChoices().filter(([k]) => k !== self).map(([k, n]) => `<option value="${esc(k)}"${k === sel ? ' selected' : ''}>${esc(n)}</option>`).join('');
+}
+function openAddCal(parent = ''): void {
+  $('#a_parent').innerHTML = parentOpts('', parent);
   showOv('#aov');
   fld('#a_name').focus();
 }
 $<HTMLFormElement>('#aForm').addEventListener('submit', async e => {
   e.preventDefault();
   const c: Calendar = { id: uid('C'), name: fld('#a_name').value.trim(), color: fld('#a_color').value };
+  const p = fld('#a_parent').value;
+  if (p) c.parent = p;
   if (await save('calendars/' + c.id, c)) { $<HTMLFormElement>('#aForm').reset(); hideOv('#aov'); }
 });
 const E_FIELDS = ['title', 'cal', 'date', 'endDate', 'start', 'end', 'notes', 'label'] as const;
 function fillEvent(ev: CalEvent): void {
   form = { type: 'e', id: ev.id };
-  $('#e_cal').innerHTML = cals.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+  const path = (c: Calendar): string => (parentOf(c) ? calName(parentOf(c)) + ' › ' : '') + c.name;
+  $('#e_cal').innerHTML = [...cals].sort((a, b) => az(path(a), path(b))).map(c => `<option value="${esc(c.id)}">${esc(path(c))}</option>`).join('');
   for (const f of E_FIELDS) fld('#e_' + f).value = ev[f] ?? '';
   $<HTMLInputElement>('#e_allDay').checked = !!ev.allDay;
   paintPickers();
@@ -909,7 +1001,7 @@ function move(d: DragState, date: string, min: number | null, toAllDay: boolean)
       o.end = fromMin(min + dur);
     }
     const c = clash(o);
-    if (c) return toast(clashText(c));
+    if (c) return showClash(o, c);
     local(bookings, o);
     renderAll();
     void save('bookings/' + o.id, o, true).then(ok => ok && toast('Booking moved to ' + short(date) + ' ' + fmtT(o.start)));
@@ -1911,7 +2003,7 @@ addEventListener('resize', () => {
 });
 
 $('#dAdd').onclick = e => chooser((e.currentTarget as HTMLElement).dataset.d || TODAY, '');
-$('#addCal').onclick = openAddCal;
+$('#addCal').onclick = () => openAddCal();
 $('#sideT').onclick = () => $('#side').classList.toggle('open');
 $('#view').onchange = e => { view = (e.target as HTMLSelectElement).value as View; weekScrolled = false; renderCal(); };
 const shift = (n: number): void => {
@@ -1956,6 +2048,7 @@ function go(): void {
   renderTool();
   scrollTo(0, 0);
 }
+initPickers();
 initVault($('#v-vault'), { toast, copy });
 addEventListener('hashchange', go);
 
@@ -2047,3 +2140,9 @@ hot?.ready?.(d => {
   if (d?.form?.type === 'b') { fillBooking(d.form.data); bLive(); showOv('#bov'); }
   if (d?.form?.type === 'e') { fillEvent(d.form.data); showOv('#eov'); }
 });
+
+/* the "now" line in week/day view creeps down as the time passes */
+setInterval(() => {
+  const n = new Date(), nm = n.getHours() * 60 + n.getMinutes();
+  document.querySelectorAll<HTMLElement>('.col .now').forEach(el => { el.style.top = (nm - H0 * 60) / 60 * PX + 'px'; });
+}, 60_000);

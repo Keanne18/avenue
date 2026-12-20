@@ -227,7 +227,7 @@
  <div class="fg">
   <div><label for="b_teacher">Teacher</label><select id="b_teacher"></select></div>
   <div><label for="b_student">Student(s)</label><input id="b_student" placeholder="Student name"></div>
-  <div><label for="b_studio">Studio / room</label><input id="b_studio" list="studl" placeholder="Loftus"></div>
+  <div><label for="b_studio">Studio / room</label><select id="b_studio"><option>Studio 1</option><option>Studio 2</option></select></div>
   <div><label for="b_date">Date</label><input type="date" id="b_date"></div>
   <div><label for="b_start">Start</label><input type="time" id="b_start" step="900"></div>
   <div><label for="b_end">End</label><input type="time" id="b_end" step="900"></div>
@@ -280,17 +280,23 @@
  <form id="aForm" class="fg">
   <div><label for="a_name">Name</label><input id="a_name" required placeholder="e.g. Staff meetings"></div>
   <div><label for="a_color">Colour</label><select id="a_color"></select></div>
+  <div><label for="a_parent">Put it under</label><select id="a_parent"></select></div>
   <div style="align-self:end"><button class="pri">Create calendar</button></div>
  </form>
 </div></div>
 <div id="calMenu" class="calmenu hide" role="dialog" aria-label="Calendar options"></div>
+<div class="ov hide" id="clov"><div class="clpop" role="alertdialog" aria-modal="true" aria-labelledby="clTitle" aria-describedby="clMsg">
+ <span class="cl-tag">🩰 Already booked</span>
+ <h3 id="clTitle">That spot’s taken</h3>
+ <p id="clMsg"></p>
+ <div class="cl-acts" id="clActs"></div>
+</div></div>
 <div class="ov c hide" id="lbov"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="lbTitle">
  <div class="sh"><h2 id="lbTitle">Colour labels</h2><button data-close aria-label="Close">✕</button></div>
  <p class="note" style="margin-top:0" id="lbNote">Name a colour for what it means, then pick it on any event. Changes save straight away.</p>
  <div id="lbList"></div>
  <div class="lbfoot"><button class="tg-new" id="lbAdd" type="button">+ Add label</button><button class="pri" type="button" data-close>Done</button></div>
 </div></div>
-<datalist id="studl"><option>Loftus</option><option>Yarrawarrah</option></datalist>
 
 <div class="ov c hide" id="iov"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="iTitle">
  <div class="sh"><h2 id="iTitle">Import tasks</h2><button data-close aria-label="Close">✕</button></div>

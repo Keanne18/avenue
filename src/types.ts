@@ -59,6 +59,8 @@ export interface Calendar {
   id: string;
   name: string;
   color: string;
+  /** Sits under this calendar in the sidebar (a built-in one like "tasks", or one of yours). */
+  parent?: string;
 }
 
 export interface CalEvent {
