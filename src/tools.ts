@@ -81,7 +81,7 @@ export const TOOLS: Tool[] = [
     ],
   },
   {
-    id: 'outlook', name: 'Outlook', sub: 'Sophie inbox', url: 'https://outlook.cloud.microsoft/mail/', icon: 'mail', color: '#477DA8',
+    id: 'outlook', name: 'Outlook', sub: 'Sophie inbox', url: 'https://outlook.cloud.microsoft/mail/', icon: 'mail', color: '#1A9FDB',
     about: 'Check Sophie’s inbox and reply to studio emails.',
     feed: { title: 'Emails to draft & send', kinds: ['prep', 'send'], empty: 'No emails due in the next 3 weeks.' },
     links: [['Email templates', '#templates'], ['All comms', '#register']],
@@ -102,7 +102,7 @@ export const TOOLS: Tool[] = [
     ],
   },
   {
-    id: 'facebook', name: 'Facebook page', sub: 'Studio page', url: 'https://www.facebook.com/theavenueperformancestudio/', icon: 'fb', color: '#477DA8',
+    id: 'facebook', name: 'Facebook page', sub: 'Studio page', url: 'https://www.facebook.com/theavenueperformancestudio/', icon: 'fb', color: '#1A9FDB',
     about: 'Share studio news, events and photos with the community.',
     feed: { title: 'Events to promote', kinds: ['ev'], empty: 'No events in the next 3 weeks.' },
     links: [['Book a trial', 'https://join.theavenue.net.au/trial-booking'], ['Info pack request', 'https://join.theavenue.net.au/info-pack-request'], ['Studio website', 'https://www.theavenue.net.au/']],

@@ -20,22 +20,22 @@ export const KINDS: [Kind, string, CommDateField][] = [
 ];
 export const KL = Object.fromEntries(KINDS.map(k => [k[0], k[1]])) as Record<Kind, string>;
 export const KF = Object.fromEntries(KINDS.map(k => [k[0], k[2]])) as Record<Kind, CommDateField>;
-export const KC: Record<Kind, string> = { ev: '#A98BC5', prep: '#8fb6d6', send: '#477DA8', band: '#D77BA9', fol: '#e0b14c', due: '#c8506b' };
+export const KC: Record<Kind, string> = { ev: '#A98BC5', prep: '#8fb6d6', send: '#1A9FDB', band: '#D77BA9', fol: '#e0b14c', due: '#c8506b' };
 export const DONE_KINDS: readonly DoneKind[] = ['prep', 'send', 'band', 'fol', 'due'];
 
 export const PAL: [string, string][] = [
-  ['#A98BC5', 'Purple'], ['#477DA8', 'Blue'], ['#D77BA9', 'Rose'], ['#E9A8C5', 'Blush'], ['#17243A', 'Navy'],
+  ['#A98BC5', 'Purple'], ['#1A9FDB', 'Blue'], ['#D77BA9', 'Rose'], ['#E9A8C5', 'Blush'], ['#17243A', 'Navy'],
   ['#5FA8A0', 'Teal'], ['#E0B14C', 'Gold'], ['#C8506B', 'Berry'], ['#8fb6d6', 'Sky'],
 ];
 export const BASE: [string, string, string][] = [
-  ['comms', 'Event Comms', '#A98BC5'], ['tasks', 'Tasks – emails & BAND', '#477DA8'], ['bookings', 'Studio Bookings', '#5FA8A0'],
+  ['comms', 'Event Comms', '#A98BC5'], ['tasks', 'Tasks – emails & BAND', '#1A9FDB'], ['bookings', 'Studio Bookings', '#5FA8A0'],
 ];
 
 /** Swatches for colour labels, teachers and calendars (Google Calendar-like range). */
 export const SWATCHES: string[] = [
   '#D50000', '#E67C73', '#F4511E', '#F6BF26', '#E4C441', '#C0CA33', '#7CB342', '#33B679',
   '#0B8043', '#009688', '#039BE5', '#4285F4', '#3F51B5', '#7986CB', '#8E24AA', '#B39DDB',
-  '#AD1457', '#D81B60', '#D77BA9', '#E9A8C5', '#A98BC5', '#477DA8', '#795548', '#616161',
+  '#AD1457', '#D81B60', '#D77BA9', '#E9A8C5', '#A98BC5', '#1A9FDB', '#795548', '#616161',
 ];
 /** Starter colour labels, added once; rename, recolour or remove them freely. */
 export const DEFAULT_LABELS: [string, string, string][] = [

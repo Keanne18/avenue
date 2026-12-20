@@ -9,9 +9,10 @@ import {
 import {
   BASE, DEFAULT_LABELS, DONE_KINDS, H0, H1, HOL, KC, KF, KINDS, KL, LESSON_LENGTHS, PAL, PX, STATIC_LINKS, SWATCHES, TODAY, holMap,
 } from './constants';
-import { TOOLS, icon, logo, toolOf } from './tools';
+import { TOOLS, icon, toolOf } from './tools';
 import { readSheet, toDate } from './sheet';
 import { supabaseDb } from './supabase';
+import { initSophie } from './sophie';
 
 /* ---------- state ---------- */
 let comms: Comm[] = [], tpls: Template[] = [], links: LinkItem[] = [], cals: Calendar[] = [];
@@ -96,7 +97,7 @@ function items(): CalItem[] {
     let d = e.date;
     const end = e.endDate && e.endDate > d ? e.endDate : d;
     for (let i = 0; d <= end && i < 60; i++) {
-      out.push({ src: 'e', id: e.id, d, allDay: !!e.allDay || !e.start, start: e.start, end: e.end, title: e.title, color: labelOf(e.label)?.color || c?.color || '#477DA8' });
+      out.push({ src: 'e', id: e.id, d, allDay: !!e.allDay || !e.start, start: e.start, end: e.end, title: e.title, color: labelOf(e.label)?.color || c?.color || '#1A9FDB' });
       d = addD(d, 1);
     }
   }
@@ -283,7 +284,7 @@ const clashText = (o: Booking): string => {
   return `Already booked: ${t?.name || o.teacherName || 'a teacher'} with ${o.student || 'a student'}, ${fmtT(o.start)}–${fmtT(o.end)} at ${o.studio || 'the studio'}.`;
 };
 function fillTeachers(sel: HTMLSelectElement, val?: string): void {
-  sel.innerHTML = '<option value="">— pick teacher —</option>' + teachers.map(t => `<option value="${esc(t.id)}">${esc(t.name)}${rateList(t).length ? ' · ' + esc(rateText(t)) : ''}</option>`).join('');
+  sel.innerHTML = '<option value="">— pick teacher —</option>' + teachers.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
   sel.value = val || '';
 }
 const B_FIELDS = ['student', 'studio', 'date', 'start', 'end', 'rate', 'status', 'notes', 'label'] as const;
@@ -397,7 +398,6 @@ function ratesOf(t?: Teacher): Record<string, number> {
 }
 const rateList = (t?: Teacher): [number, number][] =>
   Object.entries(ratesOf(t)).map(([k, v]) => [+k, v] as [number, number]).sort((a, b) => a[0] - b[0]);
-const rateText = (t: Teacher): string => rateList(t).map(([m, p]) => `${money(p)} / ${lenLabel(m)}`).join(' · ') || 'No prices yet';
 /** Price per hour for a lesson of `mins` minutes: that length's price if set, else the 1-hour price, else the first one. */
 function hourlyFor(t: Teacher | undefined, mins: number): number | '' {
   const r = ratesOf(t), list = rateList(t);
@@ -737,6 +737,7 @@ function move(d: DragState, date: string, min: number | null, toAllDay: boolean)
 
 /* ---------- to-do ---------- */
 function renderTodo(): void {
+  renderHeroNotes();
   const ms = markers();
   const byDate = (a: Marker, b: Marker) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
   const od = ms.filter(x => x.k !== 'ev' && x.d < TODAY && !isDone(x)).sort(byDate);
@@ -787,7 +788,7 @@ function renderTpls(): void {
  <label>Subject line</label><input data-f="subject" value="${esc(t.subject)}">
  <label>Body</label><textarea data-f="body">${esc(t.body)}</textarea>
  <label>BAND post</label><textarea data-f="bandPost" class="band" placeholder="Short version for the BAND group…">${esc(t.bandPost || '')}</textarea>
- <div class="acts"><button class="pri small" data-save>Save</button><button class="small" data-cs>Copy subject</button><button class="small" data-cb>Copy body</button><button class="small" data-cp>Copy BAND post</button></div></div>`).join('')
+ <div class="acts"><button class="pri small" data-save>Save</button><button class="small" data-cs title="Copy subject line">Copy subject</button><button class="small" data-cb title="Copy body">Copy body</button><button class="small" data-cp title="Copy BAND post">Copy BAND post</button></div></div>`).join('')
     : '<p class="note">Templates will appear here once saved data loads.</p>';
   $('#f_template').innerHTML = '<option value="">— none —</option>' + tpls.map(t => `<option value="${esc(t.id)}">${esc(t.id)} · ${esc(t.name)}</option>`).join('');
   if (editing) fld('#f_template').value = editing.template || '';
@@ -842,7 +843,7 @@ $('#rchips').addEventListener('click', e => {
 type TkCol = 'tasks' | 'taskGroups';
 const LS_KEY: Record<TkCol, string> = { tasks: 'studiohq.tasks', taskGroups: 'studiohq.taskGroups' };
 const DEF_GROUP = 'general';
-const G_COLORS = ['#D77BA9', '#A98BC5', '#477DA8', '#5FA8A0', '#E0B14C', '#C8506B', '#8FB6D6'];
+const G_COLORS = ['#D77BA9', '#A98BC5', '#1A9FDB', '#5FA8A0', '#E0B14C', '#C8506B', '#8FB6D6'];
 const tkLocal = (): boolean => !db;
 const tkGet = (c: TkCol): { id: string }[] => (c === 'tasks' ? tasks : groups);
 const tkSet = (c: TkCol, a: { id: string }[]): void => { if (c === 'tasks') tasks = a as Task[]; else groups = a as TGroup[]; };
@@ -942,6 +943,7 @@ function groupHTML(g: TGroup): string {
 }
 let tgRename = '', openDone: string[] = [], focusEditor = false;
 function renderTasks(): void {
+  renderHeroNotes();
   // Keep whatever is being typed (and the cursor) when live updates redraw the list.
   const keep = new Map<string, string>();
   $$<HTMLInputElement>('#tkList [data-k]').forEach(i => { if (i.value) keep.set(i.dataset.k!, i.value); });
@@ -1130,15 +1132,40 @@ $('#iGo').onclick = async () => {
 
 /* ---------- home + tool dashboards ---------- */
 const extOrHash = (u: string): string => (u.startsWith('#') ? `href="${esc(u)}"` : `href="${esc(u)}" target="_blank" rel="noopener"`);
+/** Small reminder tags under the title on the landing page. */
+function renderHeroNotes(): void {
+  const el = document.getElementById('heroNotes');
+  if (!el) return;
+  const open = tasks.filter(t => !t.done && t.due);
+  const tLate = open.filter(t => t.due! < TODAY).length, tToday = open.filter(t => t.due === TODAY).length;
+  const ms = markers();
+  const cLate = ms.filter(x => x.k !== 'ev' && x.d < TODAY && !isDone(x)).length;
+  const cToday = ms.filter(x => x.k !== 'ev' && x.d === TODAY && !isDone(x)).length;
+  const next = ms.filter(x => x.k === 'ev' && x.d >= TODAY).sort((a, b) => (a.d < b.d ? -1 : 1))[0];
+  const n = (c: number, one: string, many: string): string => `${c} ${c === 1 ? one : many}`;
+  const tags: string[] = [];
+  const tag = (href: string, cls: string, text: string) => tags.push(`<a class="hn ${cls}" href="${href}"><i></i>${esc(text)}</a>`);
+  if (tLate + cLate) tag('#todo', 'late', n(tLate + cLate, 'thing overdue', 'things overdue'));
+  if (tToday) tag('#todo', 'today', n(tToday, 'task due today', 'tasks due today'));
+  if (cToday) tag('#todo', 'today', n(cToday, 'email / BAND step today', 'email / BAND steps today'));
+  if (next) {
+    const days = diffD(next.d, TODAY);
+    tag('#calendar', 'next', `Next event: ${next.c.title} · ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : 'in ' + days + ' days'}`);
+  }
+  if (!(tLate + cLate + tToday + cToday)) tags.unshift('<span class="hn clear"><i></i>All clear for today</span>');
+  el.innerHTML = tags.join('');
+}
 function renderHome(): void {
   const h = new Date().getHours();
-  $('#greet').textContent = (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + ' · ' + nice(TODAY);
+  const long = new Date().toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  $('#greet').innerHTML = `<span>${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'}</span><b>${esc(long)}</b>`;
+  renderHeroNotes();
   $('#tiles').innerHTML = TOOLS.map(t => `
    <div class="tile" style="--c:${t.color}">
     <a class="tmain" href="${t.url.startsWith('#') ? esc(t.url) : '#tool/' + t.id}"><i>${icon(t.icon)}</i><b>${esc(t.name)}</b><small>${esc(t.sub)}</small></a>
     ${t.url.startsWith('#') ? '' : `<a class="tgo" ${extOrHash(t.url)} aria-label="Open ${esc(t.name)} in a new tab" title="Open ${esc(t.name)}">${icon('ext')}</a>`}
    </div>`).join('') + `
-   <div class="tile" style="--c:#477DA8"><a class="tmain" href="#links"><i>${icon('folder')}</i><b>Resources</b><small>All studio links</small></a></div>
+   <div class="tile" style="--c:#1A9FDB"><a class="tmain" href="#links"><i>${icon('folder')}</i><b>Resources</b><small>All studio links</small></a></div>
    <div class="tile" style="--c:#5B7FA6"><a class="tmain" href="#info"><i>${icon('info')}</i><b>Studio info</b><small>Addresses, rules & dates</small></a></div>`;
 }
 function feedHTML(kinds?: Kind[], bookingsOnly?: boolean, empty = ''): string {
@@ -1212,7 +1239,6 @@ function setTheme(t: Theme): void {
 }
 $('#themeBtn').onclick = () => { setTheme(THEME_NEXT[getTheme()]); toast('Theme: ' + THEME_LABEL[getTheme()]); };
 setTheme(getTheme());
-$('#heroLogo').innerHTML = logo('logo big');
 $('#linkcols').addEventListener('click', e => {
   const id = closest(e, '[data-dl]')?.dataset.dl;
   if (id && db) db.doc('links/' + id).delete().then(() => toast('Link removed'), () => toast('Could not remove'));
@@ -1333,7 +1359,7 @@ function renderPop(): void {
   const o = p && popObj(p);
   if (!p || !o) { closePop(); return; }
   const lab = labelOf(o.label);
-  let title = '', when = '', body = '', color = lab?.color || '#477DA8', mail = false;
+  let title = '', when = '', body = '', color = lab?.color || '#1A9FDB', mail = false;
   if (p.s === 'm') {
     const c = o as Comm;
     title = c.title;
@@ -1359,7 +1385,7 @@ function renderPop(): void {
   } else {
     const ev = o as CalEvent, cal = calOf(ev.cal);
     title = ev.title;
-    color = lab?.color || cal?.color || '#477DA8';
+    color = lab?.color || cal?.color || '#1A9FDB';
     when = dateRange(ev.date, ev.endDate) + (ev.start && !ev.allDay ? ` · ${esc(fmtT(ev.start))}${ev.end ? ' – ' + esc(fmtT(ev.end)) : ''}` : '');
     body += pRow('📅', esc(cal?.name || ''));
     body += pRow('📝', ev.notes ? esc(ev.notes).replace(/\n/g, '<br>') : '');
@@ -1538,6 +1564,7 @@ function go(): void {
   });
   if (view === 'calendar') { weekScrolled = false; renderCal(); }
   if (view === 'home') renderHome();
+  document.body.classList.toggle('on-home', route === 'home'); // Sophie only lives on the home page
   renderTool();
   scrollTo(0, 0);
 }
@@ -1547,6 +1574,7 @@ function renderAll(): void {
   renderCal(); renderTodo(); renderReg(); renderTpls(); renderLinks(); renderHome(); renderTool(); renderTasks();
   if (!$('#tov').classList.contains('hide')) renderTeachers();
   if (popAt) renderPop();
+  (window as unknown as { sophieDress?: () => void }).sophieDress?.();
 }
 $('#hols').innerHTML = HOL.filter(h => h[0] >= '2027').map(([d, n]) => `<b>${esc(short(d))}</b><span>${esc(n)}</span>`).join('');
 
@@ -1564,6 +1592,14 @@ async function save(path: string, data: unknown, quiet = false): Promise<boolean
 }
 go();
 renderAll();
+initSophie(() => {
+  const ms = markers();
+  return {
+    today: TODAY,
+    events: ms.filter(m => m.k === 'ev').map(m => ({ d: m.d, title: m.c.title })).concat(events.map(e => ({ d: e.date, title: e.title })), HOL.map(([d, n]) => ({ d, title: n }))),
+    overdue: ms.filter(m => m.k !== 'ev' && m.d < TODAY && !isDone(m)).length + tasks.filter(t => !t.done && t.due && t.due < TODAY).length,
+  };
+});
 const loadTimer = setTimeout(() => { if (!loaded) $('#sync').textContent = 'Saved data is taking a while…'; }, 10000);
 void (async () => {
   db = supabaseDb() ?? (await window.claude?.use?.('db')) ?? null;
