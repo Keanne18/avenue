@@ -850,7 +850,7 @@ body.tdragging{overflow:hidden;user-select:none;-webkit-user-select:none}
 
 /* ---------- cute date & time pickers (forms) ---------- */
 .pk-src{position:absolute!important;width:1px!important;height:1px!important;opacity:0;pointer-events:none;padding:0!important;border:0!important;min-height:0!important}
-.pk-btn{display:flex;align-items:center;gap:9px;width:100%;min-height:44px;padding:0 12px;border-radius:12px;background:var(--card);border:1px solid var(--line);color:var(--ink);font:500 15px inherit;text-align:left;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.pk-btn{display:flex;align-items:center;gap:9px;width:100%;min-height:44px;padding:0 12px;border-radius:12px;background:var(--card);border:1px solid var(--line);color:var(--ink);font:500 15.5px var(--hd);text-align:left;cursor:pointer;transition:border-color .15s,box-shadow .15s}
 .pk-btn:hover{border-color:color-mix(in srgb,var(--rose) 45%,var(--line))}
 .pk-btn[aria-expanded=true]{border-color:var(--rose);box-shadow:0 0 0 3px color-mix(in srgb,var(--rose) 18%,transparent)}
 .pk-btn i{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;flex:none;color:var(--rose);background:color-mix(in srgb,var(--rose) 12%,var(--card))}
@@ -913,3 +913,23 @@ body.tdragging{overflow:hidden;user-select:none;-webkit-user-select:none}
 @keyframes nowTw{50%{transform:scale(1.15) rotate(12deg)}}
 @media(prefers-reduced-motion:reduce){.now svg{animation:none}}
 .cm-ren select{flex:1;min-width:0;min-height:34px;padding:0 8px;border-radius:9px;font-size:13.5px}
+
+/* ---------- form boxes: one cute, even look (same font, size, height and corners) ---------- */
+.ov :where(input:not([type=checkbox],[type=radio],[type=color],[type=range],[type=file]),select,textarea){
+ font:500 15.5px var(--hd);letter-spacing:.005em;color:var(--ink);min-height:44px;padding:9px 12px;border-radius:12px;
+ transition:border-color .15s,box-shadow .15s}
+.ov :where(input,select,textarea)::placeholder{color:var(--mut);font-weight:400;opacity:.85}
+.ov :where(input:not([type=checkbox],[type=radio],[type=color],[type=range],[type=file]),select,textarea):hover{border-color:color-mix(in srgb,var(--rose) 45%,var(--line))}
+.ov :where(input:not([type=checkbox],[type=radio],[type=color],[type=range],[type=file]),select,textarea):focus{outline:none;border-color:var(--rose);box-shadow:0 0 0 3px color-mix(in srgb,var(--rose) 18%,transparent)}
+.ov :where(select){appearance:none;-webkit-appearance:none;cursor:pointer;padding-right:36px;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23E0479E' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+ background-repeat:no-repeat;background-position:right 12px center;background-size:16px}
+.ov :where(select) option{font-family:var(--hd)}
+.ov :where(textarea){font-weight:400;line-height:1.45}
+.ov :where(.sheet){font-family:var(--hd)}
+
+/* booking form: words sit in the middle of each box */
+#bov :where(input:not([type=checkbox],[type=radio],[type=color]),select){text-align:center;text-align-last:center}
+#bov :where(select){padding-left:36px}
+#bov .pk-btn > span{text-align:center;padding-right:37px}
+#bov .pk-type input{text-align:center;padding-right:37px}

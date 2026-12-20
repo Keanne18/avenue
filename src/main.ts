@@ -490,7 +490,7 @@ $('#clov').addEventListener('click', e => {
 });
 addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#clov').classList.contains('hide')) { e.stopPropagation(); hideOv('#clov'); } }, true);
 function fillTeachers(sel: HTMLSelectElement, val?: string): void {
-  sel.innerHTML = '<option value="">— pick teacher —</option>' + teachers.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+  sel.innerHTML = '<option value=""></option>' + teachers.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
   sel.value = val || '';
 }
 const B_FIELDS = ['student', 'studio', 'date', 'start', 'end', 'rate', 'status', 'notes', 'label'] as const;
