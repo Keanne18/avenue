@@ -766,12 +766,12 @@ body.tdragging{overflow:hidden;user-select:none;-webkit-user-select:none}
 .cm-sep{height:1px;background:var(--line);margin:6px 2px 8px}
 .cm-note{margin:0 8px 6px;font-size:12px;color:var(--mut)}
 .cm-sw{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;padding:2px 8px 6px;justify-items:center}
-.cm-sw button,.cm-plus{width:26px;height:26px;min-height:0;padding:0;border-radius:999px;background:var(--c);display:grid;place-items:center;transition:transform .1s;position:relative}
-.cm-sw button:hover,.cm-plus:hover{transform:scale(1.15)}
-.cm-sw button.on::after,.cm-plus.on::after{content:'✓';color:#fff;font-size:14px;font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,.4)}
-.cm-plus{border:2px dashed var(--mut);color:var(--mut);font-weight:700;cursor:pointer;overflow:hidden}
-.cm-plus.on{border:0;color:transparent;font-size:0}
-.cm-plus input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.cm-sw button,.cm-plus,.cm-own{width:26px;height:26px;min-height:0;padding:0;border-radius:999px;background:var(--c);display:grid;place-items:center;transition:transform .1s;position:relative;cursor:pointer}
+.cm-sw button:hover,.cm-plus:hover,.cm-own:hover{transform:scale(1.15)}
+.cm-sw button.on::after,.cm-own.on::after{content:'✓';color:#fff;font-size:14px;font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,.5);pointer-events:none}
+.cm-plus{--c:transparent;border:2px dashed var(--mut);color:var(--mut);font-weight:700;overflow:hidden}
+.cm-plus.preview{border-style:solid;border-color:var(--c);color:transparent}
+.cm-plus input,.cm-own input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;padding:0;border:0;min-height:0}
 .cm-reset{display:block;margin:2px auto 2px;background:none;min-height:30px;font-size:12.5px;color:var(--mut);text-decoration:underline}
-@media(max-width:600px){.calmenu{left:0!important;right:0;bottom:0;top:auto!important;width:100%;border-radius:22px 22px 0 0;padding:12px 14px 28px;box-shadow:0 0 0 100vmax rgba(12,12,14,.45)}.cm-sw{gap:12px}.cm-sw button,.cm-plus{width:34px;height:34px}}
+@media(max-width:600px){.calmenu{left:0!important;right:0;bottom:0;top:auto!important;width:100%;border-radius:22px 22px 0 0;padding:12px 14px 28px;box-shadow:0 0 0 100vmax rgba(12,12,14,.45)}.cm-sw{gap:12px}.cm-sw button,.cm-plus,.cm-own{width:34px;height:34px}}
 @media(prefers-reduced-motion:reduce){.calmenu{animation:none}}

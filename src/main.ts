@@ -174,7 +174,8 @@ function renderCalMenu(): void {
    <div class="cm-sep"></div>
    ${k === 'tasks' ? '<p class="cm-note">Colours all email &amp; BAND task types</p>' : ''}
    <div class="cm-sw">${SWATCHES.map(c => `<button type="button" class="${c.toLowerCase() === col ? 'on' : ''}" style="--c:${c}" data-cmc="${c}" aria-label="Colour ${c}" title="${c}"></button>`).join('')}
-    <label class="cm-plus${custom ? ' on' : ''}" title="Pick any colour" style="--c:${custom ? esc(col) : 'transparent'}"><input type="color" data-cmcustom value="${esc(/^#[0-9a-f]{6}$/.test(col) ? col : '#d77ba9')}" aria-label="Pick any colour">+</label></div>
+    ${custom ? `<label class="cm-own on" style="--c:${esc(col)}" title="Your colour ${esc(col)} – tap to adjust"><input type="color" data-cmcustom value="${esc(/^#[0-9a-f]{6}$/.test(col) ? col : '#d77ba9')}" aria-label="Adjust your colour"></label>` : ''}
+    <label class="cm-plus" title="Pick any colour"><input type="color" data-cmcustom value="${esc(/^#[0-9a-f]{6}$/.test(col) ? col : '#d77ba9')}" aria-label="Pick any colour">+</label></div>
    ${calColors[k] || (k === 'tasks' && KINDS.slice(1).some(x => calColors['k:' + x[0]])) ? '<button type="button" class="cm-reset" data-cmreset>Reset to the original colour</button>' : ''}`;
 }
 function openCalMenu(k: string, anchor: HTMLElement): void {
@@ -245,7 +246,8 @@ $('#calMenu').addEventListener('change', e => {
 });
 $('#calMenu').addEventListener('input', e => {
   const t = e.target as HTMLInputElement;
-  if (t.matches('[data-cmcustom]')) { t.parentElement!.style.setProperty('--c', t.value); t.parentElement!.classList.add('on'); }
+  // live preview while the colour picker is open; saved when it closes ("change")
+  if (t.matches('[data-cmcustom]')) { const l = t.parentElement!; l.style.setProperty('--c', t.value); l.classList.add('on', 'preview'); }
 });
 $('#calMenu').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target as HTMLElement).matches('[data-cmname]')) (e.target as HTMLInputElement).blur(); });
 
