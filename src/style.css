@@ -734,3 +734,44 @@ body.tdragging{overflow:hidden;user-select:none;-webkit-user-select:none}
  .note.calhint{padding-bottom:70px}
 }
 @media(prefers-reduced-motion:reduce){#calv.sw-l,#calv.sw-r{animation:none}.tghost{transform:none}}
+
+/* Label editor: always on top of the event pop-up card (z 70) and of the booking/event forms */
+#lbov{z-index:85;background:rgba(12,12,14,.55);backdrop-filter:blur(2px)}
+#lbov .sheet{width:min(480px,100%);background:var(--card);border:1px solid var(--line);border-radius:22px;box-shadow:0 30px 70px -20px rgba(0,0,0,.55);animation:popin .16s ease-out}
+#lbov .sh{background:var(--card)}
+#lbov .lbname{min-width:0}
+#lbov .lbfoot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px}
+#lbov .lbfoot .tg-new{margin:0}
+@media(max-width:600px){#lbov{align-items:flex-end}#lbov .sheet{height:auto;max-height:88vh;border-radius:22px 22px 0 0;padding-bottom:28px}}
+@media(prefers-reduced-motion:reduce){#lbov .sheet{animation:none}}
+
+/* ---------- calendar ⋮ menu ---------- */
+.cals label{position:relative}
+.cdots{margin-left:auto;background:none;min-height:26px;width:26px;padding:0;border-radius:999px;font-size:17px;line-height:1;color:var(--mut);opacity:0;transition:opacity .12s}
+.cals label:hover .cdots,.cals label:focus-within .cdots,.cals label.menu-on .cdots{opacity:1}
+.cals label.menu-on{background:var(--soft)}
+.cdots:hover{background:var(--line);color:var(--ink)}
+@media(hover:none){.cdots{opacity:.75}}
+.calmenu{position:fixed;z-index:75;width:264px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 60px -16px rgba(12,12,14,.5),0 4px 14px rgba(12,12,14,.14);padding:8px;animation:popin .14s ease-out}
+.cm-h{display:flex;align-items:center;gap:8px;padding:4px 6px 8px}
+.cm-h i{width:12px;height:12px;border-radius:4px;flex:none}
+.cm-h b{flex:1;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm-x{background:none;min-height:28px;width:28px;padding:0;border-radius:999px;color:var(--mut)}
+.cm-it{display:block;width:100%;text-align:left;background:none;border-radius:10px;padding:9px 10px;min-height:0;font-size:14px;font-weight:500}
+.cm-it:hover{background:var(--soft)}
+.cm-del{color:#c8506b}
+.cm-ren{display:flex;align-items:center;gap:8px;padding:4px 10px}
+.cm-ren span{font-size:12.5px;color:var(--mut)}
+.cm-ren input{flex:1;min-width:0;min-height:34px;padding:4px 10px;font-size:14px}
+.cm-sep{height:1px;background:var(--line);margin:6px 2px 8px}
+.cm-note{margin:0 8px 6px;font-size:12px;color:var(--mut)}
+.cm-sw{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;padding:2px 8px 6px;justify-items:center}
+.cm-sw button,.cm-plus{width:26px;height:26px;min-height:0;padding:0;border-radius:999px;background:var(--c);display:grid;place-items:center;transition:transform .1s;position:relative}
+.cm-sw button:hover,.cm-plus:hover{transform:scale(1.15)}
+.cm-sw button.on::after,.cm-plus.on::after{content:'✓';color:#fff;font-size:14px;font-weight:700;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.cm-plus{border:2px dashed var(--mut);color:var(--mut);font-weight:700;cursor:pointer;overflow:hidden}
+.cm-plus.on{border:0;color:transparent;font-size:0}
+.cm-plus input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.cm-reset{display:block;margin:2px auto 2px;background:none;min-height:30px;font-size:12.5px;color:var(--mut);text-decoration:underline}
+@media(max-width:600px){.calmenu{left:0!important;right:0;bottom:0;top:auto!important;width:100%;border-radius:22px 22px 0 0;padding:12px 14px 28px;box-shadow:0 0 0 100vmax rgba(12,12,14,.45)}.cm-sw{gap:12px}.cm-sw button,.cm-plus{width:34px;height:34px}}
+@media(prefers-reduced-motion:reduce){.calmenu{animation:none}}

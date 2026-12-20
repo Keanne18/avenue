@@ -32,6 +32,14 @@ let weekScrolled = false;
 let vis: Record<string, boolean> = {};
 try { vis = JSON.parse(localStorage.getItem('hq-vis') || '{}'); } catch { /* keep defaults */ }
 const shown = (k: string): boolean => vis[k] !== false;
+/** Colours picked from a calendar's ⋮ menu for the built-in calendars (yours keep theirs on the calendar itself). */
+let calColors: Record<string, string> = {};
+try { calColors = JSON.parse(localStorage.getItem('hq-calcolors') || '{}'); } catch { /* keep defaults */ }
+const BASE_C: Record<string, string> = { ...Object.fromEntries(BASE.map(([k, , c]) => [k, c])), hol: '#E9A8C5' };
+/** The colour a sidebar calendar (or task type "k:send") shows in. */
+const calCol = (k: string): string => calColors[k] || (k.startsWith('k:') ? KC[k.slice(2) as Kind] : BASE_C[k]) || calOf(k)?.color || '#1A9FDB';
+/** Colour for a comms marker kind: the event uses the "Event Comms" colour, each task type its own. */
+const kc = (k: Kind): string => (k === 'ev' ? calCol('comms') : calCol('k:' + k));
 const setVis = (k: string, v: boolean): void => {
   vis[k] = v;
   try { localStorage.setItem('hq-vis', JSON.stringify(vis)); } catch { /* storage blocked */ }
@@ -53,6 +61,12 @@ const az = (a: string, b: string): number => a.localeCompare(b, 'en-AU', { sensi
 const teacherOf = (id?: string): Teacher | undefined => teachers.find(t => t.id === id);
 const calOf = (id?: string): Calendar | undefined => cals.find(c => c.id === id);
 const labelOf = (id?: string): Label | undefined => (id ? labels.find(l => l.id === id) : undefined);
+/** Studio bookings have their own labels ("b"); calendar events and comms share the others ("e"). */
+type LabelScope = 'e' | 'b';
+const scopeOf = (l: Label): LabelScope => (l.scope === 'b' ? 'b' : 'e');
+const labelsFor = (sc: LabelScope): Label[] => labels.filter(l => scopeOf(l) === sc);
+/** A label only counts on an item of its own kind (an event never shows a booking label, and back). */
+const labelIn = (sc: LabelScope, id?: string): Label | undefined => { const l = labelOf(id); return l && scopeOf(l) === sc ? l : undefined; };
 /** False when the item's colour label is switched off in the sidebar. */
 const hideOv = (sel: string): void => $(sel).classList.add('hide');
 const showOv = (sel: string): void => $(sel).classList.remove('hide');
@@ -77,21 +91,21 @@ const isDone = (m: Marker): boolean => !!m.c.done?.[m.k];
 
 function items(): CalItem[] {
   const out: CalItem[] = [];
-  if (shown('hol')) for (const [d, n] of HOL) out.push({ src: 'h', d, allDay: true, title: n, color: '#E9A8C5' });
+  if (shown('hol')) for (const [d, n] of HOL) out.push({ src: 'h', d, allDay: true, title: n, color: calCol('hol') });
   for (const m of markers()) {
     const cal = m.k === 'ev' ? 'comms' : 'tasks';
     if (!shown(cal) || (cal === 'tasks' && !shown('k:' + m.k))) continue;
-    const lab = labelOf(m.c.label);
+    const lab = labelIn('e', m.c.label);
     // The event itself takes its label colour; its email/BAND tasks keep their own colour and show a label dot.
     out.push({ src: 'm', id: m.c.id, k: m.k, d: m.d, allDay: true, title: (m.k === 'ev' ? '★ ' : KL[m.k] + ' – ') + m.c.title,
-      color: m.k === 'ev' && lab ? lab.color : KC[m.k], dot: m.k !== 'ev' ? lab?.color : undefined, done: isDone(m) });
+      color: m.k === 'ev' && lab ? lab.color : kc(m.k), dot: m.k !== 'ev' ? lab?.color : undefined, done: isDone(m) });
   }
   if (shown('bookings')) for (const b of bookings) {
     const t = teacherOf(b.teacher);
     out.push({
       src: 'b', id: b.id, d: b.date, allDay: false, start: b.start, end: b.end,
       title: (t?.name || b.teacherName || 'Teacher') + ' · ' + (b.student || 'Private lesson'),
-      sub: b.studio, color: labelOf(b.label)?.color || t?.color || '#5FA8A0', done: b.status === 'Cancelled', tent: b.status === 'Tentative',
+      sub: b.studio, color: labelIn('b', b.label)?.color || calColors.bookings || t?.color || BASE_C.bookings, done: b.status === 'Cancelled', tent: b.status === 'Tentative',
     });
   }
   for (const e of events) {
@@ -100,7 +114,7 @@ function items(): CalItem[] {
     let d = e.date;
     const end = e.endDate && e.endDate > d ? e.endDate : d;
     for (let i = 0; d <= end && i < 60; i++) {
-      out.push({ src: 'e', id: e.id, d, allDay: !!e.allDay || !e.start, start: e.start, end: e.end, title: e.title, color: labelOf(e.label)?.color || c?.color || '#1A9FDB' });
+      out.push({ src: 'e', id: e.id, d, allDay: !!e.allDay || !e.start, start: e.start, end: e.end, title: e.title, color: labelIn('e', e.label)?.color || c?.color || '#1A9FDB' });
       d = addD(d, 1);
     }
   }
@@ -129,17 +143,111 @@ function renderSide(): void {
   }
   $('#mini').innerHTML = h;
   const row = (k: string, name: string, color: string, extra = '', cls = ''): string =>
-    `<label class="${cls}" style="--c:${esc(color)}"><input type="checkbox" data-vis="${esc(k)}" ${shown(k) ? 'checked' : ''}><span>${esc(name)}</span>${extra}</label>`;
+    `<label class="${cls}${calMenuFor === k ? ' menu-on' : ''}" style="--c:${esc(color)}"><input type="checkbox" data-vis="${esc(k)}" ${shown(k) ? 'checked' : ''}><span>${esc(name)}</span>${extra}<button type="button" class="cdots" data-calmenu="${esc(k)}" aria-label="Options for ${esc(name)}" title="Options for ${esc(name)}">⋮</button></label>`;
   // A–Z: the built-in calendars and your own ones together (sub-rows stay under their calendar)
   const mine: [string, string][] = [
-    ...BASE.map(([k, n, c]): [string, string] => [n, row(k, n, c)
-      + (k === 'tasks' ? KINDS.slice(1).map(([kk, l]) => row('k:' + kk, l, KC[kk], '', 'sub')).join('') : '')
+    ...BASE.map(([k, n]): [string, string] => [n, row(k, n, calCol(k))
+      + (k === 'tasks' ? KINDS.slice(1).map(([kk, l]) => row('k:' + kk, l, calCol('k:' + kk), '', 'sub')).join('') : '')
       + (k === 'bookings' ? `<button class="lnk" id="openTeachers">Manage teachers & rates (${teachers.length})</button>` : '')]),
-    ...cals.map((c): [string, string] => [c.name, row(c.id, c.name, c.color, `<button class="x" data-delcal="${esc(c.id)}" aria-label="Delete calendar">✕</button>`)]),
+    ...cals.map((c): [string, string] => [c.name, row(c.id, c.name, c.color)]),
   ];
   $('#myCals').innerHTML = mine.sort((a, b) => az(a[0], b[0])).map(x => x[1]).join('');
-  $('#otherCals').innerHTML = row('hol', 'NSW Public Holidays', '#E9A8C5');
+  $('#otherCals').innerHTML = row('hol', 'NSW Public Holidays', calCol('hol'));
+  if (calMenuFor) renderCalMenu();
 }
+
+/* ---------- calendar ⋮ menu: display this only, colour, rename, delete ---------- */
+let calMenuFor = '', calMenuArm = false;
+const allCalKeys = (): string[] => [...BASE.map(b => b[0]), ...KINDS.slice(1).map(k => 'k:' + k[0]), ...cals.map(c => c.id), 'hol'];
+const calName = (k: string): string =>
+  BASE.find(b => b[0] === k)?.[1] || (k.startsWith('k:') ? KL[k.slice(2) as Kind] : '') || calOf(k)?.name || (k === 'hol' ? 'NSW Public Holidays' : k);
+function renderCalMenu(): void {
+  const m = $('#calMenu'), k = calMenuFor;
+  const own = calOf(k), col = calCol(k).toLowerCase();
+  const custom = !SWATCHES.some(c => c.toLowerCase() === col);
+  const others = allCalKeys().filter(x => x !== k && !(k === 'tasks' && x.startsWith('k:')) && !(k.startsWith('k:') && x === 'tasks'));
+  const onlyThis = others.every(x => !shown(x));
+  m.innerHTML = `<div class="cm-h"><i style="background:${esc(calCol(k))}"></i><b>${esc(calName(k))}</b><button type="button" class="cm-x" data-cmx aria-label="Close">✕</button></div>
+   <button type="button" class="cm-it" data-cmonly>${onlyThis ? 'Show all calendars' : 'Display this only'}</button>
+   ${own ? `<label class="cm-ren"><span>Name</span><input data-cmname value="${esc(own.name)}" maxlength="60" aria-label="Calendar name"></label>` : ''}
+   ${own ? `<button type="button" class="cm-it cm-del" data-cmdel>${calMenuArm ? 'Tap again to delete “' + esc(own.name) + '”' : 'Delete calendar'}</button>` : ''}
+   <div class="cm-sep"></div>
+   ${k === 'tasks' ? '<p class="cm-note">Colours all email &amp; BAND task types</p>' : ''}
+   <div class="cm-sw">${SWATCHES.map(c => `<button type="button" class="${c.toLowerCase() === col ? 'on' : ''}" style="--c:${c}" data-cmc="${c}" aria-label="Colour ${c}" title="${c}"></button>`).join('')}
+    <label class="cm-plus${custom ? ' on' : ''}" title="Pick any colour" style="--c:${custom ? esc(col) : 'transparent'}"><input type="color" data-cmcustom value="${esc(/^#[0-9a-f]{6}$/.test(col) ? col : '#d77ba9')}" aria-label="Pick any colour">+</label></div>
+   ${calColors[k] || (k === 'tasks' && KINDS.slice(1).some(x => calColors['k:' + x[0]])) ? '<button type="button" class="cm-reset" data-cmreset>Reset to the original colour</button>' : ''}`;
+}
+function openCalMenu(k: string, anchor: HTMLElement): void {
+  calMenuFor = k; calMenuArm = false;
+  const r = anchor.getBoundingClientRect(); // measure before the sidebar redraws
+  const m = $('#calMenu');
+  m.classList.remove('hide');
+  renderSide(); // also draws the menu
+  if (innerWidth > 600) {
+    const w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.min(innerWidth - w - 10, r.right + 6) + 'px';
+    m.style.top = Math.max(10, Math.min(innerHeight - h - 10, r.top - 8)) + 'px';
+  } else { m.style.left = ''; m.style.top = ''; }
+}
+function closeCalMenu(): void {
+  if (!calMenuFor) return;
+  calMenuFor = '';
+  $('#calMenu').classList.add('hide');
+  renderSide();
+}
+async function setCalColor(k: string, c: string | null): Promise<void> {
+  const own = calOf(k);
+  if (own) { if (c) await save('calendars/' + own.id, { ...own, color: c }, true); return; }
+  const next = { ...calColors };
+  const keys = k === 'tasks' ? ['tasks', ...KINDS.slice(1).map(x => 'k:' + x[0])] : [k];
+  for (const x of keys) { if (c) next[x] = c; else delete next[x]; }
+  calColors = next;
+  try { localStorage.setItem('hq-calcolors', JSON.stringify(next)); } catch { /* storage blocked */ }
+  renderAll();
+  if (db) await save('settings/calColors', { id: 'calColors', colors: next }, true);
+}
+document.addEventListener('click', e => {
+  const dots = closest(e, '[data-calmenu]');
+  if (dots?.dataset.calmenu) {
+    e.preventDefault(); // don't tick the checkbox the dots sit in
+    if (calMenuFor === dots.dataset.calmenu) closeCalMenu(); else openCalMenu(dots.dataset.calmenu, dots);
+    return;
+  }
+  // composedPath: the menu may have redrawn under the click (e.g. after picking a colour)
+  if (calMenuFor && !e.composedPath().includes($('#calMenu'))) closeCalMenu();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && calMenuFor) closeCalMenu(); });
+$('#calMenu').addEventListener('click', e => {
+  const k = calMenuFor;
+  if (!k) return;
+  if (closest(e, '[data-cmx]')) { closeCalMenu(); return; }
+  if (closest(e, '[data-cmonly]')) {
+    const others = allCalKeys().filter(x => x !== k && !(k === 'tasks' && x.startsWith('k:')) && !(k.startsWith('k:') && x === 'tasks'));
+    const showAll = others.every(x => !shown(x));
+    for (const x of allCalKeys()) setVis(x, showAll || !others.includes(x));
+    renderCal(); renderCalMenu();
+    toast(showAll ? 'Showing all calendars' : 'Only showing ' + calName(k));
+    return;
+  }
+  const sw = closest(e, '[data-cmc]')?.dataset.cmc;
+  if (sw) { void setCalColor(k, sw).then(renderCalMenu); return; }
+  if (closest(e, '[data-cmreset]')) { void setCalColor(k, null).then(renderCalMenu); return; }
+  if (closest(e, '[data-cmdel]')) {
+    if (!calMenuArm) { calMenuArm = true; renderCalMenu(); setTimeout(() => { if (calMenuArm && calMenuFor === k) { calMenuArm = false; renderCalMenu(); } }, 3500); return; }
+    closeCalMenu();
+    if (db) db.doc('calendars/' + k).delete().then(() => toast('Calendar removed – its events are hidden'), () => toast('Could not remove'));
+  }
+});
+$('#calMenu').addEventListener('change', e => {
+  const t = e.target as HTMLInputElement, k = calMenuFor, own = calOf(k);
+  if (t.matches('[data-cmcustom]')) { void setCalColor(k, t.value).then(renderCalMenu); return; }
+  if (t.matches('[data-cmname]') && own && t.value.trim() && t.value.trim() !== own.name) void save('calendars/' + own.id, { ...own, name: t.value.trim() }, true);
+});
+$('#calMenu').addEventListener('input', e => {
+  const t = e.target as HTMLInputElement;
+  if (t.matches('[data-cmcustom]')) { t.parentElement!.style.setProperty('--c', t.value); t.parentElement!.classList.add('on'); }
+});
+$('#calMenu').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target as HTMLElement).matches('[data-cmname]')) (e.target as HTMLInputElement).blur(); });
 
 /* ---------- calendar views ---------- */
 function weekStart(s: string): string {
@@ -527,10 +635,10 @@ function swatchHTML(selected: string, attr: string): string {
 /** Redraw every label picker and colour-swatch picker from its hidden input. */
 function paintPickers(): void {
   $$('.lpick[data-for]').forEach(p => {
-    const v = fld('#' + p.dataset.for).value;
-    p.innerHTML = `<button type="button" class="lp${!labelOf(v) ? ' on' : ''}" data-lp="">${!labelOf(v) ? '✓ ' : ''}Default</button>`
-      + labels.map(l => `<button type="button" class="lp${l.id === v ? ' on' : ''}" style="--c:${esc(l.color)}" data-lp="${esc(l.id)}"><i></i>${l.id === v ? '✓ ' : ''}${esc(l.name)}</button>`).join('')
-      + '<button type="button" class="lp lp-edit" data-lpedit title="Add or edit labels">✎ Edit labels</button>';
+    const v = fld('#' + p.dataset.for).value, sc: LabelScope = p.dataset.scope === 'b' ? 'b' : 'e', has = !!labelIn(sc, v);
+    p.innerHTML = `<button type="button" class="lp${!has ? ' on' : ''}" data-lp="">${!has ? '✓ ' : ''}Default</button>`
+      + labelsFor(sc).map(l => `<button type="button" class="lp${l.id === v ? ' on' : ''}" style="--c:${esc(l.color)}" data-lp="${esc(l.id)}"><i></i>${l.id === v ? '✓ ' : ''}${esc(l.name)}</button>`).join('')
+      + `<button type="button" class="lp lp-edit" data-lpedit="${sc}" title="Add or edit labels">✎ Edit labels</button>`;
   });
   $$('.swatches[data-for]').forEach(p => { p.innerHTML = swatchHTML(fld('#' + p.dataset.for).value, 'data-sw'); });
 }
@@ -543,7 +651,8 @@ document.addEventListener('click', e => {
     inp.dispatchEvent(new Event('input', { bubbles: true }));
     paintPickers(); return;
   }
-  if (closest(e, '[data-lpedit]')) { openLabels(); return; }
+  const lpe = closest(e, '[data-lpedit]');
+  if (lpe) { openLabels(lpe.dataset.lpedit === 'b' ? 'b' : 'e'); return; }
   const sw = closest(e, '[data-sw]');
   const box = sw?.closest<HTMLElement>('.swatches[data-for]');
   if (sw && box?.dataset.for) { fld('#' + box.dataset.for).value = sw.dataset.sw || ''; paintPickers(); }
@@ -557,13 +666,17 @@ document.addEventListener('change', e => {
   if ((e.target as HTMLElement).matches?.('.swatches[data-for] [data-sw-custom]')) paintPickers();
 });
 
-let lbOpen = '', lbDirty = false, lbFocus = '';
+let lbOpen = '', lbDirty = false, lbFocus = '', lbScope: LabelScope = 'e';
 const sortLabels = (a: Label[]): Label[] => a.sort((x, y) => x.order - y.order || x.name.localeCompare(y.name));
 function renderLabelMgr(): void {
   if ($('#lbov').classList.contains('hide')) return;
   if ((document.activeElement as HTMLElement | null)?.matches?.('#lbList [data-lbname]')) { lbDirty = true; return; }
   lbDirty = false;
-  $('#lbList').innerHTML = labels.map(l => `
+  $('#lbTitle').textContent = lbScope === 'b' ? 'Booking labels' : 'Event labels';
+  $('#lbNote').textContent = lbScope === 'b'
+    ? 'These are only for studio bookings and private lessons – calendar events have their own. Changes save straight away.'
+    : 'These are for calendar events and comms – studio bookings have their own. Changes save straight away.';
+  $('#lbList').innerHTML = labelsFor(lbScope).map(l => `
    <div class="lbrow" style="--c:${esc(l.color)}">
     <button type="button" class="lbdot${lbOpen === l.id ? ' open' : ''}" data-lbpal="${esc(l.id)}" aria-label="Change colour of ${esc(l.name)}" title="Change colour"><i></i></button>
     <input class="lbname" data-lbname="${esc(l.id)}" value="${esc(l.name)}" maxlength="40" aria-label="Label name">
@@ -574,10 +687,17 @@ function renderLabelMgr(): void {
   const nf = lbFocus ? document.querySelector<HTMLInputElement>(`[data-lbname="${CSS.escape(lbFocus)}"]`) : null;
   if (nf) { lbFocus = ''; nf.focus(); nf.select(); }
 }
-function openLabels(): void { showOv('#lbov'); renderLabelMgr(); }
+function openLabels(sc: LabelScope = 'e'): void {
+  const typing = document.activeElement as HTMLInputElement | null;
+  if (typing?.matches('#lbList [data-lbname]')) typing.blur(); // saves the name being typed
+  lbScope = sc; lbOpen = ''; lbDirty = false;
+  showOv('#lbov'); renderLabelMgr();
+}
 const saveLabel = (l: Label): Promise<boolean> => save('labels/' + l.id, l, true);
 $('#lbAdd').onclick = async () => {
-  const l: Label = { id: uid('L'), name: 'New label', color: SWATCHES.find(c => !labels.some(x => x.color === c)) || SWATCHES[0], order: Math.max(0, ...labels.map(x => x.order)) + 1 };
+  const mine = labelsFor(lbScope);
+  const l: Label = { id: uid('L'), name: 'New label', color: SWATCHES.find(c => !mine.some(x => x.color === c)) || SWATCHES[0], order: Math.max(0, ...mine.map(x => x.order)) + 1 };
+  if (lbScope === 'b') l.scope = 'b';
   lbOpen = l.id; lbFocus = l.id;
   if (await saveLabel(l)) renderLabelMgr();
 };
@@ -598,7 +718,7 @@ $('#lbList').addEventListener('click', e => {
   const did = del?.dataset.lbdel;
   if (!del || !did) return;
   if (del.dataset.arm !== '1') {
-    const n = comms.filter(c => c.label === did).length + events.filter(x => x.label === did).length + bookings.filter(x => x.label === did).length;
+    const n = labelIn('b', did) ? bookings.filter(x => x.label === did).length : comms.filter(c => c.label === did).length + events.filter(x => x.label === did).length;
     del.dataset.arm = '1'; del.textContent = n ? `Remove? (${n} use it)` : 'Remove?';
     setTimeout(() => { if (del.isConnected) { del.dataset.arm = ''; del.textContent = 'Remove'; } }, 3500);
     return;
@@ -617,12 +737,32 @@ $('#lbList').addEventListener('change', e => {
 $('#lbList').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target as HTMLElement).matches('[data-lbname]')) (e.target as HTMLInputElement).blur(); });
 $('#lbList').addEventListener('focusout', () => { setTimeout(() => { if (lbDirty) renderLabelMgr(); }, 0); });
 /** Add the starter labels once, the first time the studio has none. */
-let labelsLoaded = false, settingsLoaded = false, labelsSeeded = false;
+let labelsLoaded = false, settingsLoaded = false, labelsSeeded = false, bookingsLoaded = false, labelsSplit = false;
 function maybeSeedLabels(): void {
+  maybeSplitLabels();
   if (!labelsLoaded || !settingsLoaded || labelsSeeded || labels.length || !db) return;
   labelsSeeded = true;
-  void Promise.all(DEFAULT_LABELS.map(([id, name, color], i) => save('labels/' + id, { id, name, color, order: i }, true)))
-    .then(() => save('settings/labels', { id: 'labels', seeded: true }, true));
+  labelsSplit = true; // a new studio gets both lists straight away
+  void Promise.all(DEFAULT_LABELS.flatMap(([id, name, color], i) => [
+    save('labels/' + id, { id, name, color, order: i }, true),
+    save('labels/B' + id, { id: 'B' + id, name, color, order: i, scope: 'b' }, true),
+  ]))
+    .then(() => save('settings/labels', { id: 'labels', seeded: true, split: true }, true));
+}
+/**
+ * Once: give studio bookings their own copy of the labels, so changing one list never changes the other.
+ * Bookings that already had a label move to the matching booking copy, so their colours stay the same.
+ */
+function maybeSplitLabels(): void {
+  if (!labelsLoaded || !settingsLoaded || !bookingsLoaded || labelsSplit || !db) return;
+  labelsSplit = true;
+  if (labelsFor('b').length) { void save('settings/labels', { id: 'labels', seeded: true, split: true }, true); return; }
+  const src = labelsFor('e');
+  const copies = new Map(src.map(l => [l.id, { ...l, id: 'B' + l.id, scope: 'b' as const }]));
+  void Promise.all([
+    ...[...copies.values()].map(l => save('labels/' + l.id, l, true)),
+    ...bookings.filter(b => b.label && copies.has(b.label)).map(b => save('bookings/' + b.id, { ...b, label: copies.get(b.label!)!.id }, true)),
+  ]).then(() => save('settings/labels', { id: 'labels', seeded: true, split: true }, true));
 }
 
 /* ---------- custom calendars & events ---------- */
@@ -1448,17 +1588,17 @@ function renderPop(): void {
   const p = popAt;
   const o = p && popObj(p);
   if (!p || !o) { closePop(); return; }
-  const lab = labelOf(o.label);
+  const sc: LabelScope = p.s === 'b' ? 'b' : 'e', lab = labelIn(sc, o.label);
   let title = '', when = '', body = '', color = lab?.color || '#1A9FDB', mail = false;
   if (p.s === 'm') {
     const c = o as Comm;
     title = c.title;
-    color = lab?.color || KC.ev;
+    color = lab?.color || kc('ev');
     when = p.k && p.k !== 'ev' ? `<b>${esc(KL[p.k])}</b> · ${esc(nice(p.d))}` : c.eventDate ? dateRange(c.eventDate, c.eventEnd) : esc(c.eventNote || 'Date TBC');
     if (p.k && p.k !== 'ev' && c.eventDate) when += `<small>Event: ${dateRange(c.eventDate, c.eventEnd)}</small>`;
     body += pRow('👥', [c.audience, c.channel, c.band].filter(Boolean).map(esc).join(' · '));
     const steps = KINDS.slice(1).filter(([k, , f]) => c[f] || k === 'due' && c.deadline).map(([k, l, f]) =>
-      `<label class="pstep${p.k === k ? ' cur' : ''}" style="--c:${KC[k]}"><input type="checkbox" data-tick="${esc(c.id)}|${k}" ${c.done?.[k as DoneKind] ? 'checked' : ''}><span>${esc(l)}</span><em>${esc(c[f] ? short(c[f]) : c.deadline || '')}</em></label>`).join('');
+      `<label class="pstep${p.k === k ? ' cur' : ''}" style="--c:${kc(k as Kind)}"><input type="checkbox" data-tick="${esc(c.id)}|${k}" ${c.done?.[k as DoneKind] ? 'checked' : ''}><span>${esc(l)}</span><em>${esc(c[f] ? short(c[f]) : c.deadline || '')}</em></label>`).join('');
     body += pRow('🗓', steps ? `<div class="psteps">${steps}</div>` : '');
     body += pRow('✉', c.subject ? `<b>${esc(c.subject)}</b>` : '');
     mail = !!(c.subject || c.body);
@@ -1480,8 +1620,8 @@ function renderPop(): void {
     body += pRow('📅', esc(cal?.name || ''));
     body += pRow('📝', ev.notes ? esc(ev.notes).replace(/\n/g, '<br>') : '');
   }
-  const labs = `<div class="plabs"><span class="plabt">Status</span><button data-plab="" class="${!lab ? 'on' : ''}" style="--c:var(--mut)">Default</button>${labels.map(l =>
-    `<button data-plab="${esc(l.id)}" class="${lab?.id === l.id ? 'on' : ''}" style="--c:${esc(l.color)}"><i></i>${esc(l.name)}</button>`).join('')}<button data-lpedit class="pedit">✎ Edit labels</button></div>`;
+  const labs = `<div class="plabs"><span class="plabt">Status</span><button data-plab="" class="${!lab ? 'on' : ''}" style="--c:var(--mut)">Default</button>${labelsFor(sc).map(l =>
+    `<button data-plab="${esc(l.id)}" class="${lab?.id === l.id ? 'on' : ''}" style="--c:${esc(l.color)}"><i></i>${esc(l.name)}</button>`).join('')}<button data-lpedit="${sc}" class="pedit">✎ Edit labels</button></div>`;
   $('#pop').innerHTML = `<div class="ptools"><button data-pe aria-label="Edit" title="Edit">${ICON.edit}</button><button data-pd aria-label="Delete" title="Delete">${ICON.del}</button>${mail ? `<button data-pm aria-label="Copy email" title="Copy email (subject + body)">${ICON.mail}</button>` : ''}<button data-px aria-label="Close" title="Close">${ICON.x}</button></div>
   <div class="ptitle"><i style="background:${esc(color)}"></i><div><h3>${esc(title)}</h3><p>${when}</p></div></div>${body}${labs}`;
 }
@@ -1826,11 +1966,19 @@ void (async () => {
   sub<Task>('tasks', a => { tasks = a; });
   sub<TGroup>('taskGroups', a => { groups = a; });
   sub<Label>('labels', a => { labels = sortLabels(a); labelsLoaded = true; maybeSeedLabels(); paintPickers(); renderLabelMgr(); });
-  sub<{ id: string; seeded?: boolean }>('settings', a => { settingsLoaded = true; if (a.some(x => x.id === 'labels' && x.seeded)) labelsSeeded = true; maybeSeedLabels(); });
+  sub<{ id: string; seeded?: boolean; split?: boolean; colors?: Record<string, string> }>('settings', a => {
+    settingsLoaded = true;
+    const cc = a.find(x => x.id === 'calColors');
+    if (cc?.colors) { calColors = cc.colors; try { localStorage.setItem('hq-calcolors', JSON.stringify(cc.colors)); } catch { /* storage blocked */ } }
+    const ls = a.find(x => x.id === 'labels');
+    if (ls?.seeded) labelsSeeded = true;
+    if (ls?.split) labelsSplit = true;
+    maybeSeedLabels();
+  });
   sub<{ id: string; text?: string }>('notes', a => { notes = Object.fromEntries(a.map(n => [n.id, n.text || ''])); });
   sub<Calendar>('calendars', a => { cals = byName(a); });
   sub<CalEvent>('events', a => { events = a; });
-  sub<Booking>('bookings', a => { bookings = a; });
+  sub<Booking>('bookings', a => { bookings = a; bookingsLoaded = true; maybeSeedLabels(); });
   sub<Teacher>('teachers', a => { teachers = byName(a); });
 })();
 

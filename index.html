@@ -216,7 +216,7 @@
   <div><label for="b_end">End</label><input type="time" id="b_end" step="900"></div>
   <div><label for="b_len">Lesson length</label><select id="b_len"></select><input type="hidden" id="b_rate"></div>
   <div><label for="b_status">Status</label><select id="b_status"><option>Booked</option><option>Tentative</option><option>Cancelled</option></select></div>
-  <div style="grid-column:1/-1"><label>Colour label</label><input type="hidden" id="b_label"><div class="lpick" data-for="b_label"></div></div>
+  <div style="grid-column:1/-1"><label>Colour label</label><input type="hidden" id="b_label"><div class="lpick" data-for="b_label" data-scope="b"></div></div>
   <div style="grid-column:1/-1"><label for="b_notes">Notes</label><textarea id="b_notes" rows="2"></textarea></div>
  </div>
  <div class="sum" id="bSum"></div>
@@ -266,11 +266,12 @@
   <div style="align-self:end"><button class="pri">Create calendar</button></div>
  </form>
 </div></div>
+<div id="calMenu" class="calmenu hide" role="dialog" aria-label="Calendar options"></div>
 <div class="ov c hide" id="lbov"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="lbTitle">
  <div class="sh"><h2 id="lbTitle">Colour labels</h2><button data-close aria-label="Close">✕</button></div>
- <p class="note" style="margin-top:0">Name a colour for what it means, then pick it on any event. Changes save straight away.</p>
+ <p class="note" style="margin-top:0" id="lbNote">Name a colour for what it means, then pick it on any event. Changes save straight away.</p>
  <div id="lbList"></div>
- <button class="tg-new" id="lbAdd" type="button">+ Add label</button>
+ <div class="lbfoot"><button class="tg-new" id="lbAdd" type="button">+ Add label</button><button class="pri" type="button" data-close>Done</button></div>
 </div></div>
 <datalist id="studl"><option>Loftus</option><option>Yarrawarrah</option></datalist>
 

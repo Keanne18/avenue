@@ -111,6 +111,8 @@ export interface Label {
   name: string;
   color: string;
   order: number;
+  /** "b" = a studio booking label; anything else = a calendar event / comms label. */
+  scope?: 'b';
 }
 
 /** One thing drawn on the calendar, whatever it came from. */
