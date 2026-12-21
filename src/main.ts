@@ -12,6 +12,7 @@ import {
 import { TOOLS, icon, toolOf } from './tools';
 import { readSheet, toDate } from './sheet';
 import { supabaseDb } from './supabase';
+import { signIn, signOut, changePassword, listMembers, updateMember, callFn, ROLE_INFO, type Member, type Role } from './auth';
 import { initSophie } from './sophie';
 import { initPickers } from './pickers';
 import { initVault, showVault, leaveVault, VAULT_QUIPS } from './vault';
@@ -60,6 +61,19 @@ const copy = (t: string): void => {
 /** A–Z, ignoring capitals and accents, with numbers in number order ("Studio 2" before "Studio 10"). */
 const az = (a: string, b: string): number => a.localeCompare(b, 'en-AU', { sensitivity: 'base', numeric: true });
 const teacherOf = (id?: string): Teacher | undefined => teachers.find(t => t.id === id);
+
+/* ---------- who's signed in, and what their role lets them do ----------
+   (the database enforces the same rules; this just hides what they can't use) */
+let me: Member = { email: '', name: '', role: 'owner', teacher_id: null, active: true };
+const isAdmin = (): boolean => me.role === 'owner' || me.role === 'admin';
+const isStaff = (): boolean => me.role !== 'teacher';
+const ownLesson = (b?: { teacher?: string }): boolean => !!b && !!me.teacher_id && b.teacher === me.teacher_id;
+/** May this person change this calendar item? Teachers: only their own lessons. */
+const canEditItem = (src: string, id?: string): boolean =>
+  src !== 'h' && (isStaff() || (src === 'b' && ownLesson(bookings.find(b => b.id === id))));
+/** Pages each role can open. */
+const canSee = (view: string): boolean =>
+  view === 'users' ? me.role === 'owner' : view === 'vault' ? isAdmin() : view === 'home' || view === 'calendar' ? true : isStaff();
 const calOf = (id?: string): Calendar | undefined => cals.find(c => c.id === id);
 /** The calendar a sub-calendar sits under, if that calendar still exists. */
 const parentOf = (c?: Calendar): string => {
@@ -136,7 +150,7 @@ function items(): CalItem[] {
   return out;
 }
 const dragAttr = (x: CalItem): string =>
-  x.src === 'h' ? '' : ` draggable="true" data-drag="${esc(JSON.stringify({ s: x.src, id: x.id, k: x.k || '', d: x.d }))}"`;
+  !canEditItem(x.src, x.id) ? '' : ` draggable="true" data-drag="${esc(JSON.stringify({ s: x.src, id: x.id, k: x.k || '', d: x.d }))}"`;
 const openAttr = (x: CalItem): string => (x.src === 'h' ? '' : ` data-o="${x.src}|${esc(x.id)}"`);
 function chip(x: CalItem): string {
   return `<button class="ev" style="--c:${esc(x.color)}"${openAttr(x)}${dragAttr(x)} title="${esc(x.title + (x.start ? ' ' + fmtT(x.start) + '–' + fmtT(x.end) : ''))}"${x.done ? ' data-done' : ''}>${x.dot ? `<i class="ldot" style="background:${esc(x.dot)}"></i>` : ''}<span${x.done ? ' style="text-decoration:line-through;opacity:.6"' : ''}>${x.start && !x.allDay ? esc(fmtT(x.start)) + ' ' : ''}${esc(x.title)}</span></button>`;
@@ -162,10 +176,10 @@ function renderSide(): void {
   // A–Z: the built-in calendars and your own ones together (sub-rows stay under their calendar)
   const kids = (k: string): string => cals.filter(c => parentOf(c) === k).map(c => row(c.id, c.name, c.color, '', 'sub')).join('');
   const mine: [string, string][] = [
-    ...BASE.map(([k, n]): [string, string] => [n, row(k, n, calCol(k))
+    ...BASE.filter(([k]) => isStaff() || k === 'bookings').map(([k, n]): [string, string] => [n, row(k, n, calCol(k))
       + (k === 'tasks' ? KINDS.slice(1).map(([kk, l]) => row('k:' + kk, l, calCol('k:' + kk), '', 'sub')).join('') : '')
       + kids(k)
-      + (k === 'bookings' ? `<button class="lnk" id="openTeachers">Manage teachers & rates (${teachers.length})</button>` : '')]),
+      + (k === 'bookings' && isAdmin() ? `<button class="lnk" id="openTeachers">Manage teachers & rates (${teachers.length})</button>` : '')]),
     ...cals.filter(c => !parentOf(c)).map((c): [string, string] => [c.name, row(c.id, c.name, c.color) + kids(c.id)]),
   ];
   $('#myCals').innerHTML = mine.sort((a, b) => az(a[0], b[0])).map(x => x[1]).join('');
@@ -397,6 +411,7 @@ function openDay(s: string, anchor?: HTMLElement): void {
   floatNear($('#dov .sheet'), anchor);
 }
 function chooser(date: string, time: string): void {
+  if (!isStaff()) { hideOv('#dov'); openBooking(null, date, time); return; }
   $('#cTitle').textContent = 'Add on ' + nice(date) + (time ? ' at ' + fmtT(time) : '');
   const opts: [string, string, string, string][] = [
     ['b', 'Studio booking', 'Private lesson – teacher, student, time and rate', '#5FA8A0'],
@@ -507,10 +522,14 @@ function fillBooking(b: Booking): void {
 }
 function openBooking(id: string | null, date = TODAY, time = ''): void {
   const start = time || '16:00';
+  const teach = me.role === 'teacher';
+  if (teach && !me.teacher_id) { toast('Your account isn’t linked to your teacher name yet – ask the owner'); return; }
+  if (teach && id && !ownLesson(bookings.find(x => x.id === id))) { toast('You can only change your own lessons'); return; }
   const b: Booking | undefined = id ? bookings.find(x => x.id === id)
-    : { id: '', teacher: '', student: '', studio: STUDIOS[0], date, start, end: fromMin(toMin(start) + 60), rate: '', status: 'Booked', notes: '' };
+    : { id: '', teacher: teach ? me.teacher_id || '' : '', student: '', studio: STUDIOS[0], date, start, end: fromMin(toMin(start) + 60), rate: '', status: 'Booked', notes: '' };
   if (!b) return;
   fillBooking(b);
+  $<HTMLSelectElement>('#b_teacher').disabled = teach; // teachers book for themselves
   if (!id) autoRate();
   $('#bTitle').textContent = id ? 'Edit booking' : 'New studio booking';
   $('#bDel').classList.toggle('hide', !id);
@@ -595,7 +614,9 @@ $('#bSave').onclick = async () => {
     return showClash(b, c, nb => { for (const f of ['studio', 'start', 'end'] as const) fld('#b_' + f).value = nb[f] || ''; syncHours(); bLive(); toast('Updated – tap Save to book it ✨'); });
   }
   if (!b.id) b.id = uid('B');
-  if (await save('bookings/' + b.id, b)) { hideOv('#bov'); form = null; }
+  // the price isn't stored on the booking (teachers can see bookings but not prices); it comes from the teacher's rates
+  const { rate: _price, ...keep } = b;
+  if (await save('bookings/' + b.id, keep)) { hideOv('#bov'); form = null; }
 };
 $('#bDel').onclick = e => { if (form) void armDel(e.currentTarget as HTMLElement, 'bookings/' + form.id, '#bov'); };
 
@@ -677,7 +698,11 @@ $<HTMLFormElement>('#tForm').addEventListener('submit', async e => {
   const main = rates['60'] != null ? 60 : +(Object.keys(rates).sort((a, b) => +a - +b)[0] || 60);
   if (fld('#t_skill').value.trim()) { addSkill(fld('#t_skill').value); fld('#t_skill').value = ''; }
   const t: Teacher = { ...(old || {}), id: old?.id || uid('T'), name, rates, rate: rates[String(main)] ?? '', per: main, skills: [...tSkills], color: fld('#t_color').value || SWATCHES[0] };
-  if (await save('teachers/' + t.id, t)) { toast(old ? 'Teacher updated' : 'Teacher added'); resetTeacherForm(); }
+  // name/colour/skills are visible to everyone signed in; prices live in "rates" (owners & admins, plus each teacher's own)
+  const { rates: rr, rate: r1, per: pp, ...pub } = t;
+  if (await save('teachers/' + t.id, pub, true) && await save('rates/' + t.id, { id: t.id, rates: rr, rate: r1, per: pp }, true)) {
+    toast(old ? 'Teacher updated' : 'Teacher added'); resetTeacherForm();
+  }
 });
 $('#tCancel').onclick = resetTeacherForm;
 $('#tList').addEventListener('click', e => {
@@ -706,7 +731,7 @@ $('#tList').addEventListener('click', e => {
     return;
   }
   if (tEditing === id) resetTeacherForm();
-  if (db) db.doc('teachers/' + id).delete().then(() => toast('Teacher removed'), () => toast('Could not remove'));
+  if (db) { void db.doc('rates/' + id).delete().catch(() => undefined); db.doc('teachers/' + id).delete().then(() => toast('Teacher removed'), () => toast('Could not remove')); }
 });
 
 /* ---------- colour labels ---------- */
@@ -725,7 +750,7 @@ function paintPickers(): void {
     const v = fld('#' + p.dataset.for).value, sc: LabelScope = p.dataset.scope === 'b' ? 'b' : 'e', has = !!labelIn(sc, v);
     p.innerHTML = `<button type="button" class="lp${!has ? ' on' : ''}" data-lp="">${!has ? '✓ ' : ''}Default</button>`
       + labelsFor(sc).map(l => `<button type="button" class="lp${l.id === v ? ' on' : ''}" style="--c:${esc(l.color)}" data-lp="${esc(l.id)}"><i></i>${l.id === v ? '✓ ' : ''}${esc(l.name)}</button>`).join('')
-      + `<button type="button" class="lp lp-edit" data-lpedit="${sc}" title="Add or edit labels">✎ Edit labels</button>`;
+      + (isStaff() ? `<button type="button" class="lp lp-edit" data-lpedit="${sc}" title="Add or edit labels">✎ Edit labels</button>` : '');
   });
   $$('.swatches[data-for]').forEach(p => { p.innerHTML = swatchHTML(fld('#' + p.dataset.for).value, 'data-sw'); });
 }
@@ -1483,15 +1508,17 @@ function renderHome(): void {
   $('#greet').innerHTML = `<span>${h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'}</span><b>${esc(long)}</b>`;
   renderHeroNotes();
   renderFeatCal();
-  // Dashboards A–Z (the Events Calendar has its own big card above)
+  // Dashboards A–Z (the Events Calendar has its own big card above).
+  // Teachers only get the Staff Hub, which opens the site straight away.
+  const staff = isStaff();
   const tiles: [string, string][] = [
-    ...TOOLS.filter(t => t.id !== 'calendar').map((t): [string, string] => [t.name, `
+    ...TOOLS.filter(t => t.id !== 'calendar' && (staff || t.id === 'staffhub')).map((t): [string, string] => [t.name, `
    <div class="tile" style="--c:${t.color}">
-    <a class="tmain" href="${t.url.startsWith('#') ? esc(t.url) : '#tool/' + t.id}"><i>${icon(t.icon)}</i><b>${esc(t.name)}</b><small>${esc(t.id === 'vault' ? VAULT_QUIPS[Math.floor(Math.random() * VAULT_QUIPS.length)] : t.sub)}</small></a>
-    ${t.url.startsWith('#') ? '' : `<a class="tgo" ${extOrHash(t.url)} aria-label="Open ${esc(t.name)} in a new tab" title="Open ${esc(t.name)}">${icon('ext')}</a>`}
+    <a class="tmain" ${!staff && !t.url.startsWith('#') ? extOrHash(t.url) : `href="${t.url.startsWith('#') ? esc(t.url) : '#tool/' + t.id}"`}><i>${icon(t.icon)}</i><b>${esc(t.name)}</b><small>${esc(t.id === 'vault' ? VAULT_QUIPS[Math.floor(Math.random() * VAULT_QUIPS.length)] : t.sub)}</small></a>
+    ${t.url.startsWith('#') || !staff ? '' : `<a class="tgo" ${extOrHash(t.url)} aria-label="Open ${esc(t.name)} in a new tab" title="Open ${esc(t.name)}">${icon('ext')}</a>`}
    </div>`]),
-    ['Resources', `<div class="tile" style="--c:#1A9FDB"><a class="tmain" href="#links"><i>${icon('folder')}</i><b>Resources</b><small>All studio links</small></a></div>`],
-    ['Studio info', `<div class="tile" style="--c:#5B7FA6"><a class="tmain" href="#info"><i>${icon('info')}</i><b>Studio info</b><small>Addresses, rules & dates</small></a></div>`],
+    ...(!staff ? [] : [['Resources', `<div class="tile" style="--c:#1A9FDB"><a class="tmain" href="#links"><i>${icon('folder')}</i><b>Resources</b><small>All studio links</small></a></div>`],
+    ['Studio info', `<div class="tile" style="--c:#5B7FA6"><a class="tmain" href="#info"><i>${icon('info')}</i><b>Studio info</b><small>Addresses, rules & dates</small></a></div>`]] as [string, string][]),
   ];
   $('#tiles').innerHTML = tiles.sort((a, b) => az(a[0], b[0])).map(x => x[1]).join('');
 }
@@ -1751,7 +1778,8 @@ function renderPop(): void {
     const mins = toMin(b.end) - toMin(b.start);
     title = (t?.name || b.teacherName || 'Teacher') + ' · ' + (b.student || 'Private lesson');
     color = lab?.color || t?.color || '#5FA8A0';
-    when = `${esc(nice(b.date))} · ${esc(fmtT(b.start))} – ${esc(fmtT(b.end))}<small>${esc(durText(mins))}${b.rate !== '' ? ' · ' + esc(money(mins / 60 * +b.rate)) : ''}</small>`;
+    const price = ratesOf(t)[String(mins)] ?? (b.rate !== '' && b.rate != null ? mins / 60 * +b.rate : null);
+    when = `${esc(nice(b.date))} · ${esc(fmtT(b.start))} – ${esc(fmtT(b.end))}<small>${esc(durText(mins))}${price != null ? ' · ' + esc(money(price)) : ''}</small>`;
     body += pRow('📍', esc(b.studio || ''));
     body += pRow('✔', `${esc(b.status)}`);
     body += pRow('📝', b.notes ? esc(b.notes).replace(/\n/g, '<br>') : '');
@@ -1763,9 +1791,10 @@ function renderPop(): void {
     body += pRow('📅', esc(cal?.name || ''));
     body += pRow('📝', ev.notes ? esc(ev.notes).replace(/\n/g, '<br>') : '');
   }
-  const labs = `<div class="plabs"><span class="plabt">Status</span><button data-plab="" class="${!lab ? 'on' : ''}" style="--c:var(--mut)">Default</button>${labelsFor(sc).map(l =>
-    `<button data-plab="${esc(l.id)}" class="${lab?.id === l.id ? 'on' : ''}" style="--c:${esc(l.color)}"><i></i>${esc(l.name)}</button>`).join('')}<button data-lpedit="${sc}" class="pedit">✎ Edit labels</button></div>`;
-  $('#pop').innerHTML = `<div class="ptools"><button data-pe aria-label="Edit" title="Edit">${ICON.edit}</button><button data-pd aria-label="Delete" title="Delete">${ICON.del}</button>${mail ? `<button data-pm aria-label="Copy email" title="Copy email (subject + body)">${ICON.mail}</button>` : ''}<button data-px aria-label="Close" title="Close">${ICON.x}</button></div>
+  const can = canEditItem(p.s, p.id);
+  const labs = !can ? '' : `<div class="plabs"><span class="plabt">Status</span><button data-plab="" class="${!lab ? 'on' : ''}" style="--c:var(--mut)">Default</button>${labelsFor(sc).map(l =>
+    `<button data-plab="${esc(l.id)}" class="${lab?.id === l.id ? 'on' : ''}" style="--c:${esc(l.color)}"><i></i>${esc(l.name)}</button>`).join('')}${isStaff() ? `<button data-lpedit="${sc}" class="pedit">✎ Edit labels</button>` : ''}</div>`;
+  $('#pop').innerHTML = `<div class="ptools">${can ? `<button data-pe aria-label="Edit" title="Edit">${ICON.edit}</button><button data-pd aria-label="Delete" title="Delete">${ICON.del}</button>` : ''}${mail ? `<button data-pm aria-label="Copy email" title="Copy email (subject + body)">${ICON.mail}</button>` : ''}<button data-px aria-label="Close" title="Close">${ICON.x}</button></div>
   <div class="ptitle"><i style="background:${esc(color)}"></i><div><h3>${esc(title)}</h3><p>${when}</p></div></div>${body}${labs}`;
 }
 function openPop(p: PopAt, anchor: HTMLElement): void {
@@ -2032,11 +2061,13 @@ $('#q').addEventListener('input', renderReg);
 for (const s of ['#a_color']) $(s).innerHTML = PAL.map(([c, n]) => `<option value="${c}">${n}</option>`).join('');
 
 /* ---------- routing ---------- */
-const ROUTES = ['home', 'tool', 'vault', 'calendar', 'todo', 'register', 'templates', 'links', 'info'];
+const ROUTES = ['home', 'tool', 'vault', 'calendar', 'todo', 'register', 'templates', 'links', 'info', 'users'];
 function go(): void {
   const h = location.hash.slice(1);
   route = h.startsWith('tool/') ? h : ROUTES.includes(h) ? h : 'home';
+  if (!canSee(route.split('/')[0])) route = 'home';
   const view = route.split('/')[0];
+  if (view === 'users') void renderUsers();
   for (const r of ROUTES) $('#v-' + r).classList.toggle('hide', r !== view);
   $$('#nav a').forEach(a => {
     const on = a.dataset.r === view;
@@ -2086,6 +2117,8 @@ initSophie(() => {
 });
 const loadTimer = setTimeout(() => { if (!loaded) $('#sync').textContent = 'Saved data is taking a while…'; }, 10000);
 void (async () => {
+  me = await signIn();
+  applyRole();
   db = supabaseDb() ?? (await window.claude?.use?.('db')) ?? null;
   if (!db) {
     clearTimeout(loadTimer); $('#sync').textContent = 'Not connected – changes stay on this device';
@@ -2104,11 +2137,13 @@ void (async () => {
     }, () => { $('#sync').textContent = 'Could not load saved data'; });
   };
   const byName = <T extends { name?: string }>(a: T[]): T[] => a.sort((x, y) => az(x.name || '', y.name || ''));
-  sub<Comm>('comms', a => { comms = a; });
-  sub<Template>('templates', a => { tpls = a.sort((x, y) => (x.id < y.id ? -1 : 1)); });
-  sub<LinkItem>('links', a => { links = a; });
-  sub<Task>('tasks', a => { tasks = a; });
-  sub<TGroup>('taskGroups', a => { groups = a; });
+  if (isStaff()) {
+    sub<Comm>('comms', a => { comms = a; });
+    sub<Template>('templates', a => { tpls = a.sort((x, y) => (x.id < y.id ? -1 : 1)); });
+    sub<LinkItem>('links', a => { links = a; });
+    sub<Task>('tasks', a => { tasks = a; });
+    sub<TGroup>('taskGroups', a => { groups = a; });
+  }
   sub<Label>('labels', a => { labels = sortLabels(a); labelsLoaded = true; maybeSeedLabels(); paintPickers(); renderLabelMgr(); });
   sub<{ id: string; seeded?: boolean; split?: boolean; colors?: Record<string, string> }>('settings', a => {
     settingsLoaded = true;
@@ -2119,12 +2154,132 @@ void (async () => {
     if (ls?.split) labelsSplit = true;
     maybeSeedLabels();
   });
-  sub<{ id: string; text?: string }>('notes', a => { notes = Object.fromEntries(a.map(n => [n.id, n.text || ''])); });
+  if (isStaff()) sub<{ id: string; text?: string }>('notes', a => { notes = Object.fromEntries(a.map(n => [n.id, n.text || ''])); });
   sub<Calendar>('calendars', a => { cals = byName(a); });
   sub<CalEvent>('events', a => { events = a; });
   sub<Booking>('bookings', a => { bookings = a; bookingsLoaded = true; maybeSeedLabels(); });
-  sub<Teacher>('teachers', a => { teachers = byName(a); });
+  // teachers' names/colours + their prices (kept apart so only owners/admins – and each teacher – see prices)
+  let rawTeachers: Teacher[] = [], rateMap: Record<string, Partial<Teacher>> = {};
+  const mergeTeachers = (): void => { teachers = byName(rawTeachers.map(t => ({ ...t, ...(rateMap[t.id] || {}) }))); };
+  sub<Teacher>('teachers', a => { rawTeachers = a; mergeTeachers(); });
+  sub<{ id: string; rates?: Record<string, number>; rate?: number | ''; per?: number }>('rates', a => {
+    rateMap = Object.fromEntries(a.map(r => [r.id, { rates: r.rates, rate: r.rate ?? '', per: r.per }])); mergeTeachers();
+  });
 })();
+
+/* ---------- role on screen, account menu ---------- */
+function applyRole(): void {
+  document.body.dataset.role = me.role;
+  $('#acctBtn').textContent = (me.name || me.email || '?').trim().charAt(0).toUpperCase();
+  $('#acctName').textContent = me.name || me.email;
+  $('#acctMail').textContent = me.email;
+  $('#acctRole').textContent = ROLE_INFO[me.role][0];
+  go();
+  renderAll();
+}
+$('#acctBtn').onclick = e => { e.stopPropagation(); $('#acctMenu').classList.toggle('hide'); };
+document.addEventListener('click', e => { if (!(e.target as HTMLElement).closest('#acctMenu')) $('#acctMenu').classList.add('hide'); });
+$('#acctOut').onclick = () => void signOut();
+$<HTMLFormElement>('#acctPwForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const a = fld('#acctPw1').value, b = fld('#acctPw2').value;
+  if (a.length < 8) return toast('Use at least 8 characters');
+  if (a !== b) return toast('The two passwords don’t match');
+  const err = await changePassword(a);
+  if (err) return toast(err);
+  fld('#acctPw1').value = fld('#acctPw2').value = '';
+  $('#acctMenu').classList.add('hide');
+  toast('Password changed ✨');
+});
+
+/* ---------- Users page (owners only) ---------- */
+let members: Member[] = [], uArm = '';
+const ROLES: Role[] = ['owner', 'admin', 'staff', 'teacher'];
+const roleOpts = (sel: Role): string => ROLES.map(r => `<option value="${r}"${r === sel ? ' selected' : ''}>${ROLE_INFO[r][0]}</option>`).join('');
+const teacherOpts = (sel?: string | null): string => '<option value="">Which teacher is this?</option>'
+  + teachers.map(t => `<option value="${esc(t.id)}"${t.id === sel ? ' selected' : ''}>${esc(t.name)}</option>`).join('');
+async function renderUsers(fresh = true): Promise<void> {
+  if (me.role !== 'owner') return;
+  if (fresh) members = await listMembers();
+  $('#uRoles').innerHTML = ROLES.map(r => `<li><b>${ROLE_INFO[r][0]}</b><span>${esc(ROLE_INFO[r][1])}</span></li>`).join('');
+  fld('#u_teacher').innerHTML = teacherOpts(fld('#u_teacher').value);
+  $('#uCount').textContent = members.length ? `(${members.length})` : '';
+  $('#uList').innerHTML = members.length ? members.map(m => {
+    const self = m.email === me.email;
+    return `<div class="urow${m.active ? '' : ' off'}" data-u="${esc(m.email)}">
+     <div class="uwho"><i>${esc((m.name || m.email).charAt(0).toUpperCase())}</i><div><b>${esc(m.name || m.email)}${self ? ' <em>you</em>' : ''}</b><span>${esc(m.email)}</span></div></div>
+     <select data-urole aria-label="Role for ${esc(m.email)}">${roleOpts(m.role)}</select>
+     ${m.role === 'teacher' ? `<select data-uteach aria-label="Teacher name for ${esc(m.email)}">${teacherOpts(m.teacher_id)}</select>` : '<span></span>'}
+     <div class="uacts">
+      <button type="button" data-uact="${m.active ? 'off' : 'on'}"${self ? ' disabled' : ''}>${m.active ? 'Pause' : 'Let back in'}</button>
+      <button type="button" data-uact="pw">New password</button>
+      ${self ? '' : `<button type="button" class="udel" data-uact="del">${uArm === m.email ? 'Tap again to remove' : 'Remove'}</button>`}
+     </div></div>`;
+  }).join('') : '<p class="note">Nobody yet – add the first person on the left.</p>';
+}
+const genPw = (): string => {
+  const w = ['Plie', 'Pointe', 'Tutu', 'Jazz', 'Twirl', 'Leap', 'Barre', 'Spin', 'Shimmy', 'Groove'];
+  const r = crypto.getRandomValues(new Uint32Array(3));
+  return w[r[0] % w.length] + w[r[1] % w.length] + (1000 + (r[2] % 9000));
+};
+$('#u_role').addEventListener('change', () => $('#uTeachWrap').classList.toggle('hide', fld('#u_role').value !== 'teacher'));
+$('#uGen').onclick = () => { fld('#u_pw').value = genPw(); };
+$<HTMLFormElement>('#uForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const body = { action: 'create', name: fld('#u_name').value.trim(), email: fld('#u_email').value.trim().toLowerCase(), role: fld('#u_role').value, teacher_id: fld('#u_teacher').value || null, password: fld('#u_pw').value };
+  if (body.role === 'teacher' && !body.teacher_id) return toast('Pick which teacher this is, so they can book their own lessons');
+  if (body.password.length < 8) return toast('Make the password at least 8 characters (tap “Make one”)');
+  const btn = $<HTMLButtonElement>('#uAdd'); btn.disabled = true;
+  const r = await callFn('admin-users', body);
+  btn.disabled = false;
+  if (r.error) return toast(String(r.error));
+  $('#uDone').innerHTML = `✅ <b>${esc(body.name || body.email)}</b> can sign in now. Send them: <code>${esc(body.email)}</code> · password <code>${esc(body.password)}</code> <button type="button" class="lnk" id="uCopy">Copy</button>`;
+  $('#uDone').classList.remove('hide');
+  $('#uCopy').onclick = () => copy(`Hi${body.name ? ' ' + body.name.split(' ')[0] : ''}! Here's your sign-in for The Avenue Studio HQ: ${location.origin}\nEmail: ${body.email}\nPassword: ${body.password}\n(You can change your password from the menu at the top right.)`);
+  $<HTMLFormElement>('#uForm').reset(); $('#uTeachWrap').classList.add('hide');
+  void renderUsers();
+});
+$('#uList').addEventListener('change', async e => {
+  const t = e.target as HTMLSelectElement, email = t.closest<HTMLElement>('[data-u]')?.dataset.u;
+  if (!email) return;
+  const patch: Partial<Member> = t.matches('[data-urole]') ? { role: t.value as Role, ...(t.value !== 'teacher' ? { teacher_id: null } : {}) } : { teacher_id: t.value || null };
+  const err = await updateMember(email, patch);
+  toast(err || 'Saved');
+  void renderUsers();
+});
+$('#uList').addEventListener('click', async e => {
+  const b = closest(e, '[data-uact]'), email = b?.closest<HTMLElement>('[data-u]')?.dataset.u;
+  if (!b || !email) return;
+  const act = b.dataset.uact;
+  if (act === 'on' || act === 'off') { toast((await updateMember(email, { active: act === 'on' })) || (act === 'on' ? 'They can sign in again' : 'Paused – they can’t get in until you let them back')); void renderUsers(); return; }
+  if (act === 'pw') {
+    const pw = genPw();
+    const r = await callFn('admin-users', { action: 'password', email, password: pw });
+    if (r.error) return toast(String(r.error));
+    $('#uDone').innerHTML = `🔑 New password for <b>${esc(email)}</b>: <code>${esc(pw)}</code> <button type="button" class="lnk" id="uCopy">Copy</button>`;
+    $('#uDone').classList.remove('hide');
+    $('#uCopy').onclick = () => copy(pw);
+    return;
+  }
+  if (act === 'del') {
+    if (uArm !== email) { uArm = email; void renderUsers(false); setTimeout(() => { if (uArm === email) { uArm = ''; void renderUsers(false); } }, 3500); return; }
+    uArm = '';
+    const r = await callFn('admin-users', { action: 'delete', email });
+    toast(r.error ? String(r.error) : 'Removed – they can’t sign in any more');
+    void renderUsers();
+  }
+});
+const olMsg = (t: string): void => { $('#olMsg').textContent = t; };
+$('#olTest').onclick = async () => {
+  olMsg('Checking…');
+  const r = await callFn('outlook-sync', { action: 'test' });
+  olMsg(r.error ? '⚠️ ' + r.error : `✅ Connected – events go into the “${r.calendar}” calendar.`);
+};
+$('#olSync').onclick = async () => {
+  olMsg('Syncing everything… this can take a minute.');
+  const r = await callFn('outlook-sync', { action: 'resync' });
+  olMsg(r.error ? '⚠️ ' + r.error : `✅ Done – ${r.added || 0} added, ${r.updated || 0} updated, ${r.removed || 0} removed.`);
+};
 
 /* ---------- keep work across page updates ---------- */
 const hot = window.claude?.hot;

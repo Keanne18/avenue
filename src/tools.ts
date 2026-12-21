@@ -100,6 +100,10 @@ export const TOOLS: Tool[] = [
     links: [['The Avenue Staff Hub', 'https://sites.google.com/scalrgroup.com/theavestaffhub/home'], ['To-do list', '#todo']],
   },
   {
+    id: 'staffhub', name: 'The Avenue Staff Hub', sub: 'Staff info, policies & guides', url: 'https://sites.google.com/scalrgroup.com/theavestaffhub/home', icon: 'people', color: '#5FA8A0',
+    about: 'The studio’s staff website: everything teachers and staff need to know.',
+  },
+  {
     id: 'bitwarden', name: 'Bitwarden', sub: 'Password manager', url: 'https://vault.bitwarden.com/', icon: 'lock', color: '#8A6FB0',
     about: 'Studio logins for BAND, Dance Studio Pro, Enrollio and the socials.',
     tips: [

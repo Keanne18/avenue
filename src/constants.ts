@@ -56,7 +56,6 @@ export const STATIC_LINKS: [string, string, string, string][] = [
   ['Studio documents', '2027 Timetable', 'Canva', 'https://www.canva.com/design/DAHXmhh3-yk/j0Hev3AAYbebKjA4blRKLQ/view'],
   ['Studio documents', '2027 Info Pack', 'Canva', 'https://www.canva.com/design/DAHZ70YUpFY/_p0X_L9KFx0RsTVrYf8EEg/view'],
   ['Studio documents', 'Private Tuition 2026 Guide', 'Canva', 'https://www.canva.com/design/DAHBEfaZ7RU/WfkJ5riNlXaxQwVLvyF9bw/view?utm_content=DAHBEfaZ7RU&utm_campaign=designshare&utm_medium=link2&utm_source=uniquelinks&utlId=h9f705923b8'],
-  ['Studio documents', 'The Avenue Staff Hub', 'Google Sites', 'https://sites.google.com/scalrgroup.com/theavestaffhub/home'],
   ['Studio website', 'Home page', 'theavenue.net.au', 'https://www.theavenue.net.au/'],
   ['Studio website', 'Book a trial', 'join.theavenue.net.au', 'https://join.theavenue.net.au/trial-booking'],
   ['Studio website', 'Info pack request', 'join.theavenue.net.au', 'https://join.theavenue.net.au/info-pack-request'],

@@ -8,11 +8,20 @@ const TABLE = 'studio_docs';
 interface Row { collection: string; id: string; data: Record<string, unknown> }
 interface Watch { docs: Map<string, Record<string, unknown>>; ready: boolean; fns: Set<(s: QuerySnapshot) => void> }
 
-export function supabaseDb(): Db | null {
+let client: SupabaseClient | null | undefined;
+/** The one Supabase connection (keeps you signed in on this device), or null when not set up. */
+export function supabase(): SupabaseClient | null {
+  if (client !== undefined) return client;
   const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
   const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
-  if (!url || !key) return null;
-  const sb: SupabaseClient = createClient(url, key, { auth: { persistSession: false } });
+  client = url && key ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true } }) : null;
+  return client;
+}
+
+/** The studio data, once signed in (everything is private: the database only answers signed-in members). */
+export function supabaseDb(): Db | null {
+  const sb = supabase();
+  if (!sb) return null;
   const watches = new Map<string, Watch>();
 
   const emit = (w: Watch): void => {

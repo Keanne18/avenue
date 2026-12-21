@@ -13,15 +13,43 @@
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 </head>
 <body>
+<div id="login" class="login hide">
+ <div class="lg-card">
+  <img class="wm-black" src="/brand/avenue-wordmark-black.svg" alt="The Avenue" width="457" height="98"><img class="wm-white" src="/brand/avenue-wordmark-white.svg" alt="" width="457" height="98">
+  <p class="lg-sub">Studio HQ</p>
+  <form id="lgForm">
+   <label for="lgEmail">Email</label><input id="lgEmail" type="email" autocomplete="username" required>
+   <label for="lgPw">Password</label><input id="lgPw" type="password" autocomplete="current-password" required>
+   <p class="lg-err" id="lgErr" role="alert"></p>
+   <button class="pri" id="lgBtn">Sign in</button>
+   <p class="note">Forgot your password? Ask the owner to give you a new one.</p>
+  </form>
+  <div id="lgNo" class="hide">
+   <h3>You don’t have access yet</h3>
+   <p><b id="lgNoMail"></b> isn’t on the list for this hub. Ask the owner to add you.</p>
+   <button type="button" id="lgOut">Sign in with another email</button>
+  </div>
+ </div>
+</div>
 
 <header>
  <div class="wrap">
   <nav id="nav" aria-label="Main">
    <a href="#home" data-r="home">Home</a>
-   <a href="#todo" data-r="todo">To-do</a>
+   <a href="#todo" data-r="todo" class="r-staff">To-do</a>
+   <a href="#users" data-r="users" class="r-owner">Users</a>
   </nav>
   <div class="sync" id="sync">Loading saved data…</div>
   <button class="themeb" id="themeBtn" type="button"></button>
+  <div class="acct"><button type="button" class="acct-btn" id="acctBtn" aria-label="Your account" title="Your account">?</button>
+   <div class="acct-menu hide" id="acctMenu" role="dialog" aria-label="Your account">
+    <b id="acctName"></b><span id="acctMail"></span><em id="acctRole"></em>
+    <form id="acctPwForm"><p>Change your password</p>
+     <input id="acctPw1" type="password" autocomplete="new-password" placeholder="New password (8+ characters)" aria-label="New password">
+     <input id="acctPw2" type="password" autocomplete="new-password" placeholder="Type it again" aria-label="New password again">
+     <button>Save password</button></form>
+    <button type="button" class="acct-out" id="acctOut">Sign out</button>
+   </div></div>
  </div>
 </header>
 
@@ -31,7 +59,7 @@
   <div class="hero-in">
    <h1 class="hero-title"><img class="wm-black" src="/brand/avenue-wordmark-black.svg" alt="The Avenue" width="457" height="98"><img class="wm-white" src="/brand/avenue-wordmark-white.svg" alt="" width="457" height="98"><span class="hdot" aria-hidden="true"></span><span>Studio HQ</span></h1>
    <p id="greet">Welcome back</p>
-   <div class="hnotes" id="heroNotes"></div>
+   <div class="hnotes r-staff" id="heroNotes"></div>
   </div>
  </div>
  <div class="feat" id="feat">
@@ -51,7 +79,7 @@
    <div class="fb-next" id="fbNext"></div>
   </aside>
  </div>
- <div class="sech"><h2>Dashboards</h2><p class="note">Tap a tile to open its dashboard, or tap the arrow to go straight to the site.</p></div>
+ <div class="sech"><h2>Dashboards</h2><p class="note r-staff">Tap a tile to open its dashboard, or tap the arrow to go straight to the site.</p></div>
  <div class="tiles" id="tiles"></div>
 </section>
 
@@ -59,12 +87,37 @@
 
 <section id="v-vault" class="hide"></section>
 
+<section id="v-users" class="hide">
+ <div class="uhead"><h1>Users &amp; access</h1><p class="note">Only owners see this page. People can only sign in if they’re on this list, and their role decides what they can see.</p></div>
+ <div class="ugrid">
+  <form id="uForm" class="ucard">
+   <h3>Add a person</h3>
+   <label for="u_name">Name</label><input id="u_name" placeholder="e.g. Sarah Thompson">
+   <label for="u_email">Email</label><input id="u_email" type="email" required placeholder="name@example.com">
+   <label for="u_role">Role</label><select id="u_role"><option value="teacher">Teacher</option><option value="staff">Staff</option><option value="admin">Admin</option><option value="owner">Owner</option></select>
+   <div id="uTeachWrap"><label for="u_teacher">Which teacher is this?</label><select id="u_teacher"></select></div>
+   <label for="u_pw">First password</label>
+   <div class="upw"><input id="u_pw" placeholder="8+ characters" autocomplete="off"><button type="button" id="uGen">Make one</button></div>
+   <button class="pri" id="uAdd">Add person</button>
+   <p class="note">Send them their email and this password. They can change the password from the round button at the top right.</p>
+  </form>
+  <div class="ucol">
+  <div class="ucard ulist"><h3>Who can sign in <span id="uCount"></span></h3><p class="udone hide" id="uDone"></p><div id="uList"></div></div>
+  <div class="ucard"><h3>Outlook calendar</h3>
+   <p class="note">Bookings, events and comms dates copy into the “The Avenue Studio HQ” calendar in the studio’s Outlook (info@theavenue.net.au) within seconds, and disappear there when they’re deleted here.</p>
+   <div class="ubtns"><button type="button" id="olTest">Check connection</button><button type="button" class="pri" id="olSync">Sync everything now</button></div>
+   <p class="note" id="olMsg"></p></div>
+  <div class="ucard"><h3>What each role can do</h3><ul class="uroles" id="uRoles"></ul></div>
+  </div>
+ </div>
+</section>
+
 <section id="v-calendar">
  <div class="calwrap">
   <aside class="side" id="side">
    <button class="create" id="addBtn"><b>+</b>Create</button>
    <div class="mini"><h4><span id="miniL"></span><span><button id="miniP" aria-label="Previous month">‹</button><button id="miniN" aria-label="Next month">›</button></span></h4><div class="mg" id="mini"></div></div>
-   <div class="cals"><h4>My calendars <button id="addCal" aria-label="Add a calendar">+</button></h4><div id="myCals"></div></div>
+   <div class="cals"><h4>My calendars <button id="addCal" class="r-staff" aria-label="Add a calendar">+</button></h4><div id="myCals"></div></div>
    <div class="cals"><h4>Other calendars</h4><div id="otherCals"></div></div>
   </aside>
   <div>
