@@ -41,6 +41,7 @@ create policy "members owner write" on public.members for all to authenticated
   using (public.hq_role() = 'owner') with check (public.hq_role() = 'owner');
 revoke all on public.members from anon;
 grant select, insert, update, delete on public.members to authenticated;
+grant all on public.members to service_role;   -- the admin-users helper
 
 -- Never leave the hub without an owner.
 create or replace function public.members_keep_owner() returns trigger
@@ -90,6 +91,7 @@ create policy "studio_docs delete" on public.studio_docs for delete to authentic
   or (public.hq_role() = 'teacher' and collection = 'bookings' and public.hq_teacher() <> '' and data ->> 'teacher' = public.hq_teacher())
 );
 grant select, insert, update, delete on public.studio_docs to authenticated;
+grant all on public.studio_docs to service_role;   -- the outlook-sync helper
 
 -- ---------- teacher prices live on their own, so only owners/admins (and each teacher) see them ----------
 insert into public.studio_docs (collection, id, data)

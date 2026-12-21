@@ -10,6 +10,7 @@ create table if not exists public.outlook_map (
 );
 alter table public.outlook_map enable row level security;   -- no policies: hidden from the website
 revoke all on public.outlook_map from anon, authenticated;
+grant all on public.outlook_map to service_role;   -- only the outlook-sync helper
 
 -- Lets the database call the Edge Function.
 create extension if not exists pg_net with schema extensions;

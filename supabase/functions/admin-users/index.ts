@@ -35,7 +35,8 @@ Deno.serve(async req => {
   const { data: who } = await admin.auth.getUser(jwt);
   const myEmail = who.user?.email?.toLowerCase();
   if (!myEmail) return reply({ error: 'Please sign in again.' }, 401);
-  const { data: me } = await admin.from('members').select('role, active').ilike('email', myEmail).maybeSingle();
+  const { data: me, error: meErr } = await admin.from('members').select('role, active').ilike('email', myEmail).maybeSingle();
+  if (meErr) return reply({ error: 'Couldn’t check your role: ' + meErr.message }, 500);
   if (!me || !me.active || me.role !== 'owner') return reply({ error: 'Only an owner can manage users.' }, 403);
 
   let body: Record<string, string>;
