@@ -72,7 +72,7 @@ const ownLesson = (b?: { teacher?: string }): boolean => !!b && !!me.teacher_id 
 const canEditItem = (src: string, id?: string): boolean =>
   src !== 'h' && (isStaff() || (src === 'b' && ownLesson(bookings.find(b => b.id === id))));
 // Users page lists (declared early: the page can open straight onto #users)
-let members: Member[] = [], uArm = '', uEdit = '';
+let members: Member[] = [], uArm = '', uEdit = '', uOpen = '';
 const ROLES: Role[] = ['owner', 'admin', 'staff', 'teacher'];
 const roleOpts = (sel: Role): string => ROLES.map(r => `<option value="${r}"${r === sel ? ' selected' : ''}>${ROLE_INFO[r][0]}</option>`).join('');
 const teacherOpts = (sel?: string | null): string => '<option value="">Which teacher is this?</option>'
@@ -2203,6 +2203,7 @@ $<HTMLFormElement>('#acctPwForm').addEventListener('submit', async e => {
 /** The teachers list can arrive after the Users page is drawn: fill its "Which teacher" lists again. */
 function refreshTeacherPicks(): void {
   if (me.role !== 'owner') return;
+  for (const t of $$<HTMLElement>('#uList .uteach')) t.textContent = teacherOf(t.dataset.tid || '')?.name || 'No teacher picked';
   for (const s of $$<HTMLSelectElement>('#u_teacher, #uList [data-uteach]')) {
     const v = s.matches('#u_teacher') ? s.value : members.find(m => m.email === s.closest<HTMLElement>('[data-u]')?.dataset.u)?.teacher_id;
     s.innerHTML = teacherOpts(v);
@@ -2214,19 +2215,25 @@ async function renderUsers(fresh = true): Promise<void> {
   $('#uRoles').innerHTML = ROLES.map(r => `<li><b>${ROLE_INFO[r][0]}</b><span>${esc(ROLE_INFO[r][1])}</span></li>`).join('');
   fld('#u_teacher').innerHTML = teacherOpts(fld('#u_teacher').value);
   $('#uCount').textContent = members.length ? `(${members.length})` : '';
-  $('#uList').innerHTML = members.length ? members.map(m => {
-    const self = m.email === me.email;
-    return `<div class="urow${m.active ? '' : ' off'}" data-u="${esc(m.email)}">
+  const rank = (r: Role): number => ROLES.indexOf(r);
+  const list = [...members].sort((a, b) => rank(a.role) - rank(b.role) || az(a.name || a.email, b.name || b.email));
+  $('#uList').innerHTML = list.length ? list.map(m => {
+    const self = m.email === me.email, open = uOpen === m.email;
+    return `<div class="urow r-${m.role}${m.active ? '' : ' off'}${open ? ' open' : ''}" data-u="${esc(m.email)}">
      <div class="uwho"><i>${esc((m.name || m.email).charAt(0).toUpperCase())}</i>${uEdit === m.email
       ? `<form class="uname" data-uname><input name="n" value="${esc(m.name)}" maxlength="60" placeholder="First and last name" aria-label="Name for ${esc(m.email)}" autocomplete="off"><button type="submit" class="pri">Save</button><button type="button" data-uact="nocancel">Cancel</button></form>`
       : `<div><b>${esc(m.name || m.email)}${self ? ' <em>you</em>' : ''}<button type="button" class="upen" data-uact="name" aria-label="Change name for ${esc(m.email)}" title="Change name">${icon('pen')}</button></b><span>${esc(m.email)}</span></div>`}</div>
-     <select data-urole aria-label="Role for ${esc(m.email)}">${roleOpts(m.role)}</select>
-     ${m.role === 'teacher' ? `<select data-uteach aria-label="Teacher name for ${esc(m.email)}">${teacherOpts(m.teacher_id)}</select>` : '<span></span>'}
-     <div class="uacts">
-      <button type="button" data-uact="${m.active ? 'off' : 'on'}"${self ? ' disabled' : ''}>${m.active ? 'Pause' : 'Let back in'}</button>
-      <button type="button" data-uact="pw">New password</button>
-      ${self ? '' : `<button type="button" class="udel" data-uact="del">${uArm === m.email ? 'Tap again to remove' : 'Remove'}</button>`}
-     </div></div>`;
+     <div class="utags">${m.active ? '' : '<span class="uoff">Paused</span>'}${m.role === 'teacher' ? `<span class="uteach" data-tid="${esc(m.teacher_id || '')}">${esc(teacherOf(m.teacher_id || '')?.name || 'No teacher picked')}</span>` : ''}<span class="urole">${ROLE_INFO[m.role][0]}</span></div>
+     <button type="button" class="umore" data-uact="open" aria-expanded="${open}">Manage${icon('next')}</button>
+     ${open ? `<div class="uset">
+      <label>Role<select data-urole>${roleOpts(m.role)}</select></label>
+      ${m.role === 'teacher' ? `<label>Which teacher<select data-uteach>${teacherOpts(m.teacher_id)}</select></label>` : ''}
+      <div class="uacts">
+       ${self ? '' : `<button type="button" data-uact="${m.active ? 'off' : 'on'}">${m.active ? 'Pause' : 'Let back in'}</button>`}
+       <button type="button" data-uact="pw">New password</button>
+       ${self ? '' : `<button type="button" class="udel" data-uact="del">${uArm === m.email ? 'Tap again to remove' : 'Remove'}</button>`}
+      </div></div>` : ''}
+    </div>`;
   }).join('') : '<p class="note">Nobody yet – add the first person on the left.</p>';
 }
 const genPw = (): string => {
@@ -2265,6 +2272,7 @@ $('#uList').addEventListener('click', async e => {
   const b = closest(e, '[data-uact]'), email = b?.closest<HTMLElement>('[data-u]')?.dataset.u;
   if (!b || !email) return;
   const act = b.dataset.uact;
+  if (act === 'open') { uOpen = uOpen === email ? '' : email; uArm = ''; void renderUsers(false); return; }
   if (act === 'name' || act === 'nocancel') {
     uEdit = act === 'name' ? email : ''; await renderUsers(false);
     if (uEdit) { const i = $<HTMLInputElement>('#uList [data-uname] input'); i.focus(); i.select(); }
