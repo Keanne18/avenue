@@ -78,15 +78,17 @@ export async function changePassword(pw: string): Promise<string | null> {
 }
 
 /* ---------- owner tools ---------- */
+/** Offline preview only (no database): a pretend list, so the Users page can be tried out. */
+const offlineMembers = (): Member[] => ((window as unknown as { __hqMembers?: Member[] }).__hqMembers ??= []);
 export async function listMembers(): Promise<Member[]> {
   const sb = supabase();
-  if (!sb) return [];
+  if (!sb) return [...offlineMembers()];
   const { data } = await sb.from('members').select('email,name,role,teacher_id,active');
   return ((data || []) as Member[]).sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email, 'en-AU', { sensitivity: 'base' }));
 }
 export async function updateMember(email: string, patch: Partial<Member>): Promise<string | null> {
   const sb = supabase();
-  if (!sb) return 'Not connected';
+  if (!sb) { const m = offlineMembers().find(x => x.email === email); if (m) Object.assign(m, patch); return null; }
   const { error } = await sb.from('members').update(patch).eq('email', email);
   return error ? friendly(error.message) : null;
 }

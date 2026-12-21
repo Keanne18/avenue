@@ -72,7 +72,7 @@ const ownLesson = (b?: { teacher?: string }): boolean => !!b && !!me.teacher_id 
 const canEditItem = (src: string, id?: string): boolean =>
   src !== 'h' && (isStaff() || (src === 'b' && ownLesson(bookings.find(b => b.id === id))));
 // Users page lists (declared early: the page can open straight onto #users)
-let members: Member[] = [], uArm = '';
+let members: Member[] = [], uArm = '', uEdit = '';
 const ROLES: Role[] = ['owner', 'admin', 'staff', 'teacher'];
 const roleOpts = (sel: Role): string => ROLES.map(r => `<option value="${r}"${r === sel ? ' selected' : ''}>${ROLE_INFO[r][0]}</option>`).join('');
 const teacherOpts = (sel?: string | null): string => '<option value="">Which teacher is this?</option>'
@@ -2217,7 +2217,9 @@ async function renderUsers(fresh = true): Promise<void> {
   $('#uList').innerHTML = members.length ? members.map(m => {
     const self = m.email === me.email;
     return `<div class="urow${m.active ? '' : ' off'}" data-u="${esc(m.email)}">
-     <div class="uwho"><i>${esc((m.name || m.email).charAt(0).toUpperCase())}</i><div><b>${esc(m.name || m.email)}${self ? ' <em>you</em>' : ''}</b><span>${esc(m.email)}</span></div></div>
+     <div class="uwho"><i>${esc((m.name || m.email).charAt(0).toUpperCase())}</i>${uEdit === m.email
+      ? `<form class="uname" data-uname><input name="n" value="${esc(m.name)}" maxlength="60" placeholder="First and last name" aria-label="Name for ${esc(m.email)}" autocomplete="off"><button type="submit" class="pri">Save</button><button type="button" data-uact="nocancel">Cancel</button></form>`
+      : `<div><b>${esc(m.name || m.email)}${self ? ' <em>you</em>' : ''}<button type="button" class="upen" data-uact="name" aria-label="Change name for ${esc(m.email)}" title="Change name">${icon('pen')}</button></b><span>${esc(m.email)}</span></div>`}</div>
      <select data-urole aria-label="Role for ${esc(m.email)}">${roleOpts(m.role)}</select>
      ${m.role === 'teacher' ? `<select data-uteach aria-label="Teacher name for ${esc(m.email)}">${teacherOpts(m.teacher_id)}</select>` : '<span></span>'}
      <div class="uacts">
@@ -2253,7 +2255,7 @@ $<HTMLFormElement>('#uForm').addEventListener('submit', async e => {
 });
 $('#uList').addEventListener('change', async e => {
   const t = e.target as HTMLSelectElement, email = t.closest<HTMLElement>('[data-u]')?.dataset.u;
-  if (!email) return;
+  if (!email || !t.matches('[data-urole], [data-uteach]')) return;
   const patch: Partial<Member> = t.matches('[data-urole]') ? { role: t.value as Role, ...(t.value !== 'teacher' ? { teacher_id: null } : {}) } : { teacher_id: t.value || null };
   const err = await updateMember(email, patch);
   toast(err || 'Saved');
@@ -2263,6 +2265,11 @@ $('#uList').addEventListener('click', async e => {
   const b = closest(e, '[data-uact]'), email = b?.closest<HTMLElement>('[data-u]')?.dataset.u;
   if (!b || !email) return;
   const act = b.dataset.uact;
+  if (act === 'name' || act === 'nocancel') {
+    uEdit = act === 'name' ? email : ''; await renderUsers(false);
+    if (uEdit) { const i = $<HTMLInputElement>('#uList [data-uname] input'); i.focus(); i.select(); }
+    return;
+  }
   if (act === 'on' || act === 'off') { toast((await updateMember(email, { active: act === 'on' })) || (act === 'on' ? 'They can sign in again' : 'Paused – they can’t get in until you let them back')); void renderUsers(); return; }
   if (act === 'pw') {
     const pw = genPw();
@@ -2280,6 +2287,21 @@ $('#uList').addEventListener('click', async e => {
     toast(r.error ? String(r.error) : 'Removed – they can’t sign in any more');
     void renderUsers();
   }
+});
+$('#uList').addEventListener('submit', async e => {
+  const f = e.target as HTMLFormElement, email = f.closest<HTMLElement>('[data-u]')?.dataset.u;
+  if (!f.matches('[data-uname]') || !email) return;
+  e.preventDefault();
+  const name = (f.elements.namedItem('n') as HTMLInputElement).value.trim().replace(/\s+/g, ' ');
+  if (!name) return toast('Type a name first');
+  const err = await updateMember(email, { name });
+  if (err) return toast(err);
+  if (email === me.email) { me.name = name; applyRole(); }
+  uEdit = ''; toast('Name saved');
+  void renderUsers();
+});
+$('#uList').addEventListener('keydown', e => {
+  if (e.key === 'Escape' && uEdit && (e.target as HTMLElement).closest('[data-uname]')) { e.preventDefault(); e.stopPropagation(); uEdit = ''; void renderUsers(false); }
 });
 const olMsg = (t: string): void => { $('#olMsg').textContent = t; };
 $('#olTest').onclick = async () => {
