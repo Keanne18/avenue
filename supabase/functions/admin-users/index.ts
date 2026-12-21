@@ -56,6 +56,7 @@ Deno.serve(async req => {
 
   try {
     if (body.action === 'create') {
+      if (email === myEmail) return reply({ error: 'That’s your own email – add the new person’s email instead.' }, 400);
       const role = ROLES.includes(body.role) ? body.role : 'teacher';
       if (String(body.password || '').length < 8) return reply({ error: 'The password needs at least 8 characters.' }, 400);
       const existing = await findUser();

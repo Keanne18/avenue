@@ -67,7 +67,7 @@ You need to sign in as a **Microsoft 365 admin** for the studio.
 1. Go to **Edge Functions → Deploy a new function → Via editor**.
 2. Name it exactly `outlook-sync`.
 3. Paste everything from `supabase/functions/outlook-sync/index.ts` and click **Deploy**.
-4. Open the function's **Details / Settings** and turn **off** "Enforce JWT verification". It checks its own secret instead.
+4. Open the function's **Settings** tab, turn **off** "Verify JWT with legacy secret" and click **Save changes**. It checks its own secret instead.
 5. Go to **Edge Functions → Secrets** and add these five:
 
    | Name | Value |

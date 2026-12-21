@@ -71,6 +71,12 @@ const ownLesson = (b?: { teacher?: string }): boolean => !!b && !!me.teacher_id 
 /** May this person change this calendar item? Teachers: only their own lessons. */
 const canEditItem = (src: string, id?: string): boolean =>
   src !== 'h' && (isStaff() || (src === 'b' && ownLesson(bookings.find(b => b.id === id))));
+// Users page lists (declared early: the page can open straight onto #users)
+let members: Member[] = [], uArm = '';
+const ROLES: Role[] = ['owner', 'admin', 'staff', 'teacher'];
+const roleOpts = (sel: Role): string => ROLES.map(r => `<option value="${r}"${r === sel ? ' selected' : ''}>${ROLE_INFO[r][0]}</option>`).join('');
+const teacherOpts = (sel?: string | null): string => '<option value="">Which teacher is this?</option>'
+  + teachers.map(t => `<option value="${esc(t.id)}"${t.id === sel ? ' selected' : ''}>${esc(t.name)}</option>`).join('');
 /** Pages each role can open. */
 const canSee = (view: string): boolean =>
   view === 'users' ? me.role === 'owner' : view === 'vault' ? isAdmin() : view === 'home' || view === 'calendar' ? true : isStaff();
@@ -2089,6 +2095,7 @@ function renderAll(): void {
   renderCal(); renderTodo(); renderReg(); renderTpls(); renderLinks(); renderHome(); renderTool(); renderTasks();
   if (!$('#tov').classList.contains('hide')) renderTeachers();
   if (popAt) renderPop();
+  if (route === 'users') refreshTeacherPicks();
   (window as unknown as { sophieDress?: () => void }).sophieDress?.();
 }
 $('#hols').innerHTML = HOL.filter(h => h[0] >= '2027').map(([d, n]) => `<b>${esc(short(d))}</b><span>${esc(n)}</span>`).join('');
@@ -2193,11 +2200,14 @@ $<HTMLFormElement>('#acctPwForm').addEventListener('submit', async e => {
 });
 
 /* ---------- Users page (owners only) ---------- */
-let members: Member[] = [], uArm = '';
-const ROLES: Role[] = ['owner', 'admin', 'staff', 'teacher'];
-const roleOpts = (sel: Role): string => ROLES.map(r => `<option value="${r}"${r === sel ? ' selected' : ''}>${ROLE_INFO[r][0]}</option>`).join('');
-const teacherOpts = (sel?: string | null): string => '<option value="">Which teacher is this?</option>'
-  + teachers.map(t => `<option value="${esc(t.id)}"${t.id === sel ? ' selected' : ''}>${esc(t.name)}</option>`).join('');
+/** The teachers list can arrive after the Users page is drawn: fill its "Which teacher" lists again. */
+function refreshTeacherPicks(): void {
+  if (me.role !== 'owner') return;
+  for (const s of $$<HTMLSelectElement>('#u_teacher, #uList [data-uteach]')) {
+    const v = s.matches('#u_teacher') ? s.value : members.find(m => m.email === s.closest<HTMLElement>('[data-u]')?.dataset.u)?.teacher_id;
+    s.innerHTML = teacherOpts(v);
+  }
+}
 async function renderUsers(fresh = true): Promise<void> {
   if (me.role !== 'owner') return;
   if (fresh) members = await listMembers();
@@ -2227,6 +2237,8 @@ $('#uGen').onclick = () => { fld('#u_pw').value = genPw(); };
 $<HTMLFormElement>('#uForm').addEventListener('submit', async e => {
   e.preventDefault();
   const body = { action: 'create', name: fld('#u_name').value.trim(), email: fld('#u_email').value.trim().toLowerCase(), role: fld('#u_role').value, teacher_id: fld('#u_teacher').value || null, password: fld('#u_pw').value };
+  if (body.email === me.email.toLowerCase()) return toast('That’s your own email – add the new person’s email instead');
+  if (members.some(m => m.email.toLowerCase() === body.email)) return toast('They’re already on the list – change their role there, or tap “New password”');
   if (body.role === 'teacher' && !body.teacher_id) return toast('Pick which teacher this is, so they can book their own lessons');
   if (body.password.length < 8) return toast('Make the password at least 8 characters (tap “Make one”)');
   const btn = $<HTMLButtonElement>('#uAdd'); btn.disabled = true;
