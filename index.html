@@ -278,13 +278,16 @@
 <div class="ov c hide" id="bov"><div class="sheet" role="dialog" aria-modal="true">
  <div class="sh"><h2 id="bTitle">Studio booking</h2><button class="pri" id="bSave">Save</button><button data-close aria-label="Close">✕</button></div>
  <div class="fg">
-  <div><label for="b_teacher">Teacher</label><select id="b_teacher"></select></div>
-  <div><label for="b_student">Student(s)</label><input id="b_student" placeholder="Student name"></div>
+  <div class="bkind r-staff" role="radiogroup" aria-label="Type of booking"><button type="button" role="radio" data-bkind="">Private lesson</button><button type="button" role="radio" data-bkind="hire">Studio hire</button><input type="hidden" id="b_kind"></div>
+  <div class="bl"><label for="b_teacher">Teacher</label><select id="b_teacher"></select></div>
+  <div class="bl"><label for="b_student">Student(s)</label><input id="b_student" placeholder="Student name"></div>
+  <div class="bh"><label for="b_hirer">Hired by</label><input id="b_hirer" placeholder="Who is renting the studio" maxlength="80"></div>
+  <div class="bh"><label for="b_reason">Reason for hire</label><input id="b_reason" placeholder="e.g. Rehearsal, photo shoot, party" maxlength="120"></div>
   <div><label for="b_studio">Studio / room</label><select id="b_studio"><option>Studio 1</option><option>Studio 2</option></select></div>
   <div><label for="b_date">Date</label><input type="date" id="b_date"></div>
   <div><label for="b_start">Start</label><input type="time" id="b_start" step="900"></div>
   <div><label for="b_end">End</label><input type="time" id="b_end" step="900"></div>
-  <div><label for="b_len">Lesson length</label><select id="b_len"></select><input type="hidden" id="b_rate"></div>
+  <div><label for="b_len" id="b_lenLbl">Lesson length</label><select id="b_len"></select><input type="hidden" id="b_rate"></div>
   <div><label for="b_status">Status</label><select id="b_status"><option>Booked</option><option>Tentative</option><option>Cancelled</option></select></div>
   <div style="grid-column:1/-1"><label>Colour label</label><input type="hidden" id="b_label"><div class="lpick" data-for="b_label" data-scope="b"></div></div>
   <div style="grid-column:1/-1"><label for="b_notes">Notes</label><textarea id="b_notes" rows="2"></textarea></div>

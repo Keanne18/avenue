@@ -100,6 +100,14 @@ async function toEvent(sb: SupabaseClient, row: Row): Promise<Doc | null> {
   const d = row.data || {};
   if (row.collection === 'bookings') {
     if (!s(d.date) || !s(d.start) || !s(d.end) || s(d.status) === 'Cancelled') return null;
+    if (s(d.kind) === 'hire') return {
+      subject: `Studio hire · ${s(d.hirer) || 'Someone'}${s(d.studio) ? ' (' + s(d.studio) + ')' : ''}`,
+      start: at(s(d.date), s(d.start)), end: at(s(d.date), s(d.end)), isAllDay: false,
+      location: { displayName: s(d.studio) },
+      showAs: s(d.status) === 'Tentative' ? 'tentative' : 'busy',
+      body: text(['Studio hire – The Avenue Studio HQ', s(d.reason) && 'Reason: ' + s(d.reason), s(d.status) && 'Status: ' + s(d.status), s(d.notes)]),
+      categories: ['Studio hire'],
+    };
     let teacher = s(d.teacherName);
     if (!teacher && s(d.teacher)) {
       const { data: t } = await sb.from('studio_docs').select('data').eq('collection', 'teachers').eq('id', s(d.teacher)).maybeSingle();

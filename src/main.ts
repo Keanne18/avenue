@@ -61,6 +61,15 @@ const copy = (t: string): void => {
 /** A–Z, ignoring capitals and accents, with numbers in number order ("Studio 2" before "Studio 10"). */
 const az = (a: string, b: string): number => a.localeCompare(b, 'en-AU', { sensitivity: 'base', numeric: true });
 const teacherOf = (id?: string): Teacher | undefined => teachers.find(t => t.id === id);
+/** Studio hire: someone from outside renting a studio (booked by staff; no teacher or student). */
+const HIRE_C = '#E39B3B';
+const isHire = (b?: { kind?: string }): boolean => b?.kind === 'hire';
+/** [main, detail] for a booking: ["Sarah T", "Mia"] or ["Studio hire", "Jane Smith"]. */
+const bookingParts = (b: Booking): [string, string] => isHire(b)
+  ? ['Studio hire', b.hirer || 'Someone']
+  : [teacherOf(b.teacher)?.name || b.teacherName || 'Teacher', b.student || 'Private lesson'];
+const bookingTitle = (b: Booking): string => bookingParts(b).join(' · ');
+const bookingCol = (b: Booking): string => (isHire(b) ? HIRE_C : teacherOf(b.teacher)?.color || '#5FA8A0');
 
 /* ---------- who's signed in, and what their role lets them do ----------
    (the database enforces the same rules; this just hides what they can't use) */
@@ -139,8 +148,8 @@ function items(): CalItem[] {
     const t = teacherOf(b.teacher);
     out.push({
       src: 'b', id: b.id, d: b.date, allDay: false, start: b.start, end: b.end,
-      title: (t?.name || b.teacherName || 'Teacher') + ' · ' + (b.student || 'Private lesson'),
-      sub: b.studio, color: labelIn('b', b.label)?.color || calColors.bookings || t?.color || BASE_C.bookings, done: b.status === 'Cancelled', tent: b.status === 'Tentative',
+      title: bookingTitle(b),
+      sub: b.studio, color: labelIn('b', b.label)?.color || (isHire(b) ? HIRE_C : calColors.bookings || t?.color || BASE_C.bookings), done: b.status === 'Cancelled', tent: b.status === 'Tentative',
     });
   }
   for (const e of events) {
@@ -421,6 +430,7 @@ function chooser(date: string, time: string): void {
   $('#cTitle').textContent = 'Add on ' + nice(date) + (time ? ' at ' + fmtT(time) : '');
   const opts: [string, string, string, string][] = [
     ['b', 'Studio booking', 'Private lesson – teacher, student, time and rate', '#5FA8A0'],
+    ['hire', 'Studio hire', 'Someone from outside renting a studio', HIRE_C],
     ['m', 'Comms event', 'Event with email, BAND post and send dates', '#A98BC5'],
     ...cals.map((c): [string, string, string, string] => ['e:' + c.id, c.name, 'Event in this calendar', c.color]),
   ];
@@ -438,6 +448,7 @@ $('#cPick').addEventListener('click', e => {
   const pick = $('#cPick'), d = pick.dataset.d || TODAY, t = pick.dataset.t || '';
   hideOv('#cov');
   if (k === 'b') openBooking(null, d, t);
+  else if (k === 'hire') openBooking(null, d, t, 'hire');
   else if (k === 'm') openEdit(null, d);
   else if (k === 'newcal') openAddCal();
   else openEvent(null, d, t, k.slice(2));
@@ -470,7 +481,7 @@ function nextFree(b: Booking, from: number): string {
   }
   return '';
 }
-const firstName = (o: Booking): string => (teacherOf(o.teacher)?.name || o.teacherName || 'Another teacher');
+const firstName = (o: Booking): string => isHire(o) ? (o.hirer || 'Someone') + ' (studio hire)' : (teacherOf(o.teacher)?.name || o.teacherName || 'Another teacher');
 /**
  * The cute "that spot's taken" pop-up. Says who has the studio (or the teacher) and offers one-tap fixes.
  * `fix` gets the corrected booking when a suggestion is picked; without it only "OK" is shown.
@@ -514,7 +525,27 @@ function fillTeachers(sel: HTMLSelectElement, val?: string): void {
   sel.innerHTML = '<option value=""></option>' + teachers.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
   sel.value = val || '';
 }
-const B_FIELDS = ['student', 'studio', 'date', 'start', 'end', 'rate', 'status', 'notes', 'label'] as const;
+const B_FIELDS = ['student', 'studio', 'date', 'start', 'end', 'rate', 'status', 'notes', 'label', 'hirer', 'reason'] as const;
+/** Private lesson <-> studio hire: swaps the teacher/student boxes for "hired by"/"reason". */
+function setBKind(kind: string): void {
+  const hire = kind === 'hire';
+  fld('#b_kind').value = hire ? 'hire' : '';
+  $('#bov').classList.toggle('hire', hire);
+  for (const b of $$<HTMLElement>('#bov [data-bkind]')) { const on = (b.dataset.bkind === 'hire') === hire; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }
+  $('#b_lenLbl').textContent = hire ? 'How long' : 'Lesson length';
+  if (form) $('#bTitle').textContent = form.id ? (hire ? 'Edit studio hire' : 'Edit booking') : (hire ? 'New studio hire' : 'New studio booking');
+  $('#bDel').textContent = hire ? 'Delete this studio hire' : 'Delete this booking';
+  if (hire) fld('#b_rate').value = '';
+  syncHours();
+}
+$('#bov').addEventListener('click', e => {
+  const k = closest(e, '[data-bkind]')?.dataset.bkind;
+  if (k == null || !isStaff()) return;
+  setBKind(k);
+  if (k !== 'hire') autoRate();
+  bLive();
+  fld(k === 'hire' ? '#b_hirer' : '#b_teacher').focus();
+});
 function fillBooking(b: Booking): void {
   form = { type: 'b', id: b.id };
   fillTeachers($<HTMLSelectElement>('#b_teacher'), b.teacher);
@@ -523,38 +554,37 @@ function fillBooking(b: Booking): void {
   $('#b_studio').innerHTML = [...STUDIOS, ...(STUDIOS.includes(st) ? [] : [st])].map(x => `<option>${esc(x)}</option>`).join('');
   for (const f of B_FIELDS) fld('#b_' + f).value = String(b[f] ?? '');
   fld('#b_studio').value = st;
-  syncHours();
+  setBKind(b.kind || '');
   paintPickers();
 }
-function openBooking(id: string | null, date = TODAY, time = ''): void {
+function openBooking(id: string | null, date = TODAY, time = '', kind = ''): void {
   const start = time || '16:00';
   const teach = me.role === 'teacher';
   if (teach && !me.teacher_id) { toast('Your account isn’t linked to your teacher name yet – ask the owner'); return; }
   if (teach && id && !ownLesson(bookings.find(x => x.id === id))) { toast('You can only change your own lessons'); return; }
   const b: Booking | undefined = id ? bookings.find(x => x.id === id)
-    : { id: '', teacher: teach ? me.teacher_id || '' : '', student: '', studio: STUDIOS[0], date, start, end: fromMin(toMin(start) + 60), rate: '', status: 'Booked', notes: '' };
+    : { id: '', teacher: teach ? me.teacher_id || '' : '', student: '', studio: STUDIOS[0], date, start, end: fromMin(toMin(start) + 60), rate: '', status: 'Booked', notes: '', ...(kind === 'hire' && !teach ? { kind: 'hire' as const, hirer: '', reason: '' } : {}) };
   if (!b) return;
   fillBooking(b);
   $<HTMLSelectElement>('#b_teacher').disabled = teach; // teachers book for themselves
-  if (!id) autoRate();
-  $('#bTitle').textContent = id ? 'Edit booking' : 'New studio booking';
+  if (!id && !isHire(b)) autoRate();
+  setBKind(b.kind || ''); // sets the title too, now that the form knows if it's new
   $('#bDel').classList.toggle('hide', !id);
-  $('#bDel').textContent = 'Delete this booking';
-  if (!teachers.length) toast('Add your teachers first – tap “Manage teachers & rates”');
+  if (!teachers.length && !isHire(b)) toast('Add your teachers first – tap “Manage teachers & rates”');
   bLive();
   showOv('#bov');
 }
 function readB(): Booking {
   const v = (f: string) => fld('#b_' + f).value.trim();
   const rate = fld('#b_rate').value;
+  const common = { id: form?.id || '', studio: v('studio'), date: v('date'), start: v('start'), end: v('end'), status: v('status'), notes: v('notes'), label: v('label') };
+  if (v('kind') === 'hire') return { ...common, kind: 'hire', hirer: v('hirer'), reason: v('reason'), teacher: '', student: '', rate: '' };
   const teacher = v('teacher');
-  return {
-    id: form?.id || '', teacher, student: v('student'), studio: v('studio'), date: v('date'), start: v('start'), end: v('end'),
-    status: v('status'), notes: v('notes'), rate: rate === '' ? '' : +rate, teacherName: teacherOf(teacher)?.name || '', label: v('label'),
-  };
+  return { ...common, teacher, student: v('student'), rate: rate === '' ? '' : +rate, teacherName: teacherOf(teacher)?.name || '' };
 }
 /** Work out the booking's hourly rate from the teacher's price for this lesson length. */
 function autoRate(): void {
+  if (fld('#b_kind').value === 'hire') return;
   const t = teacherOf(fld('#b_teacher').value);
   const mins = toMin(fld('#b_end').value) - toMin(fld('#b_start').value);
   if (!t || mins <= 0) return;
@@ -563,6 +593,8 @@ function autoRate(): void {
 }
 /** Lesson lengths offered in the booking form, in minutes. */
 const B_LENGTHS = [30, 45, 60];
+/** Studio hire lengths, in minutes. */
+const H_LENGTHS = [60, 90, 120, 180, 240, 300, 360, 480];
 /** "45 mins", "1 hour", "1 hr 30 mins", "2 hours". */
 function durText(m: number): string {
   const h = Math.floor(m / 60), r = m % 60;
@@ -573,10 +605,11 @@ function durText(m: number): string {
 /** Lesson length dropdown <- start/end times (with the teacher's price beside each length they have one for). */
 function syncHours(): void {
   const mins = toMin(fld('#b_end').value) - toMin(fld('#b_start').value);
-  const r = ratesOf(teacherOf(fld('#b_teacher').value));
-  const opts = B_LENGTHS.includes(mins) || mins <= 0 ? B_LENGTHS : [...B_LENGTHS, mins].sort((a, b) => a - b);
+  const hire = fld('#b_kind').value === 'hire', lens = hire ? H_LENGTHS : B_LENGTHS;
+  const r = hire ? {} : ratesOf(teacherOf(fld('#b_teacher').value));
+  const opts = lens.includes(mins) || mins <= 0 ? lens : [...lens, mins].sort((a, b) => a - b);
   $('#b_len').innerHTML = (mins <= 0 ? '<option value="">— pick length —</option>' : '') + opts.map(m =>
-    `<option value="${m}">${durText(m)}${r[String(m)] != null ? ' – ' + money(r[String(m)]) : ''}${B_LENGTHS.includes(m) ? '' : ' (custom)'}</option>`).join('');
+    `<option value="${m}">${durText(m)}${r[String(m)] != null ? ' – ' + money(r[String(m)]) : ''}${lens.includes(m) ? '' : ' (custom)'}</option>`).join('');
   fld('#b_len').value = mins > 0 ? String(mins) : '';
 }
 /** End time <- start time + lesson length. */
@@ -592,6 +625,7 @@ function bLive(): void {
   const len = durText(mins);
   const total = b.rate !== '' ? hrs * b.rate : null;
   $('#bSum').textContent = mins <= 0 ? 'End time must be after start time'
+    : isHire(b) ? `${len} studio hire${b.hirer ? ' for ' + b.hirer : ''}`
     : t && price != null && total != null && Math.abs(total - price) < 0.01 ? `${len} lesson = ${money(price)} (${t.name}’s ${lenLabel(mins)} price)`
     : `${len}${total != null ? ` × $${b.rate}/hr = ${money(total)}` : ''}`;
   const c = clash(b);
@@ -612,7 +646,7 @@ $('#b_teacher').addEventListener('change', () => {
 });
 $('#bSave').onclick = async () => {
   const b = readB();
-  if (!b.teacher) return toast('Pick a teacher');
+  if (isHire(b) ? !b.hirer : !b.teacher) return toast(isHire(b) ? 'Type who is hiring the studio' : 'Pick a teacher');
   if (!b.date || !b.start || !b.end || toMin(b.end) <= toMin(b.start)) return toast('Check the date and times');
   const c = clash(b);
   if (c) {
@@ -1553,7 +1587,7 @@ function renderFeatCal(): void {
   const next = bookings.filter(b => b.date >= TODAY && b.status !== 'Cancelled')
     .sort((a, b) => (a.date + (a.start || '') < b.date + (b.start || '') ? -1 : 1)).slice(0, 3);
   $('#fbNext').innerHTML = next.length
-    ? `<h4>Coming up</h4>${next.map(b => `<a href="#calendar" data-fcday="${esc(b.date)}" style="--c:${esc(teacherOf(b.teacher)?.color || '#5FA8A0')}"><i></i><span><b>${esc(teacherOf(b.teacher)?.name || b.teacherName || 'Lesson')}</b> · ${esc(b.student || 'Private lesson')}<small>${esc(b.date === TODAY ? 'Today' : short(b.date))} ${esc(fmtT(b.start))}${b.studio ? ' · ' + esc(b.studio) : ''}</small></span></a>`).join('')}`
+    ? `<h4>Coming up</h4>${next.map(b => `<a href="#calendar" data-fcday="${esc(b.date)}" style="--c:${esc(bookingCol(b))}"><i></i><span><b>${esc(bookingParts(b)[0])}</b> · ${esc(bookingParts(b)[1])}<small>${esc(b.date === TODAY ? 'Today' : short(b.date))} ${esc(fmtT(b.start))}${b.studio ? ' · ' + esc(b.studio) : ''}</small></span></a>`).join('')}`
     : '';
 }
 document.addEventListener('click', e => {
@@ -1577,7 +1611,7 @@ function feedHTML(kinds?: Kind[], bookingsOnly?: boolean, empty = ''): string {
   if (bookingsOnly) {
     const bs = bookings.filter(b => b.date >= TODAY && b.date <= end && b.status !== 'Cancelled')
       .sort((a, b) => (a.date + a.start < b.date + b.start ? -1 : 1));
-    return bs.map(b => `<div class="row" data-o="b|${esc(b.id)}" style="cursor:pointer"><span class="pill" style="--c:#5FA8A0">${esc(short(b.date))}</span><div class="t">${esc(teacherOf(b.teacher)?.name || b.teacherName || 'Booking')} – ${esc(b.student || '')}<small>${esc(fmtT(b.start))}–${esc(fmtT(b.end))} · ${esc(b.studio || '')}</small></div></div>`).join('')
+    return bs.map(b => `<div class="row" data-o="b|${esc(b.id)}" style="cursor:pointer"><span class="pill" style="--c:#5FA8A0">${esc(short(b.date))}</span><div class="t">${esc(bookingParts(b).join(' – '))}<small>${esc(fmtT(b.start))}–${esc(fmtT(b.end))} · ${esc(b.studio || '')}</small></div></div>`).join('')
       || `<p class="note">${esc(empty)}</p>`;
   }
   const ms = markers().filter(x => kinds?.includes(x.k) && ((x.d >= TODAY && x.d <= end) || (x.k !== 'ev' && x.d < TODAY && !isDone(x))))
@@ -1782,10 +1816,11 @@ function renderPop(): void {
   } else if (p.s === 'b') {
     const b = o as Booking, t = teacherOf(b.teacher);
     const mins = toMin(b.end) - toMin(b.start);
-    title = (t?.name || b.teacherName || 'Teacher') + ' · ' + (b.student || 'Private lesson');
-    color = lab?.color || t?.color || '#5FA8A0';
-    const price = ratesOf(t)[String(mins)] ?? (b.rate !== '' && b.rate != null ? mins / 60 * +b.rate : null);
+    title = bookingTitle(b);
+    color = lab?.color || bookingCol(b);
+    const price = isHire(b) ? null : ratesOf(t)[String(mins)] ?? (b.rate !== '' && b.rate != null ? mins / 60 * +b.rate : null);
     when = `${esc(nice(b.date))} · ${esc(fmtT(b.start))} – ${esc(fmtT(b.end))}<small>${esc(durText(mins))}${price != null ? ' · ' + esc(money(price)) : ''}</small>`;
+    if (isHire(b)) body += pRow('💬', b.reason ? esc(b.reason) : '');
     body += pRow('📍', esc(b.studio || ''));
     body += pRow('✔', `${esc(b.status)}`);
     body += pRow('📝', b.notes ? esc(b.notes).replace(/\n/g, '<br>') : '');

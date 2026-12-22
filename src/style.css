@@ -1062,3 +1062,10 @@ html:not([data-theme=dark]) .lg-card .wm-white{display:none}html[data-theme=dark
 .uroles li{display:grid;gap:1px;font-size:13.5px}.uroles b{color:var(--rose)}.uroles span{color:var(--mut)}
 @media(max-width:860px){.ugrid{grid-template-columns:1fr}}
 @media(max-width:560px){.urow{grid-template-columns:minmax(0,1fr) auto}.utags{grid-column:1/-1;grid-row:2;justify-content:flex-start;padding-left:44px}.uset .uacts{margin-left:0}}
+
+/* booking form: private lesson / studio hire switch */
+.bkind{grid-column:1/-1;display:flex;gap:4px;padding:4px;border-radius:14px;background:var(--soft)}
+.bkind button{flex:1;min-height:38px;border-radius:10px;background:none;color:var(--mut);font:600 14px var(--hd);box-shadow:none}
+.bkind button.on{background:var(--card);color:var(--ink);box-shadow:var(--sh)}
+#bov.hire .bkind button.on{color:light-dark(#B8741C,#F0B45E)}
+#bov:not(.hire) .bh,#bov.hire .bl{display:none}

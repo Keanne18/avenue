@@ -91,6 +91,10 @@ export interface Booking {
   status: BookingStatus | string;
   notes: string;
   label?: string;
+  /** 'hire' = someone from outside renting the studio (no teacher or student). */
+  kind?: 'hire';
+  hirer?: string;
+  reason?: string;
 }
 
 export interface Teacher {
