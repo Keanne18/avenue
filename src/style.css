@@ -1346,7 +1346,7 @@ header .sync{margin-bottom:9px}
 @keyframes hsTwirl{0%,30%{transform:scaleX(1)}50%{transform:scaleX(-1)}70%,100%{transform:scaleX(1)}}
 
 /* ---------- file viewer ---------- */
-#vov{z-index:60}
+#vov{z-index:90}
 #vov .vsheet{width:min(1000px,100%);height:min(92vh,900px);max-height:92vh;display:flex;flex-direction:column;padding:0;overflow:hidden}
 .vh{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line);background:var(--card)}
 .vic{font-size:24px;flex:none}
