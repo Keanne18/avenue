@@ -2615,6 +2615,13 @@ async function notifyTask(before: Task | undefined, t: Task): Promise<void> {
   if (rows.length) await sendNotifs(rows);
 }
 const lessonWhen = (b: Booking): string => `${short(b.date)} · ${fmtT(b.start)} – ${fmtT(b.end)}${b.studio ? ' · ' + b.studio : ''}`;
+/** "Sat, 7 Mar 2027 · 6:00 pm" for a new calendar item. */
+function newWhen(col: string, o: Doc): string {
+  if (col === 'bookings') return lessonWhen(o as unknown as Booking);
+  if (col === 'events') return o.date ? short(o.date) + (o.allDay || !o.start ? '' : ' · ' + fmtT(o.start)) : '';
+  const d = o.eventDate || o.sendDate || o.prepDate || '';
+  return d ? 'Event date ' + short(d) : o.eventNote || '';
+}
 /** After a save or delete: tell people who were newly @mentioned, and teachers whose lessons were booked/changed/cancelled. */
 async function notifyAfter(path: string, before: unknown, after: unknown): Promise<void> {
   if (!people.length || !meL()) return;
@@ -2632,6 +2639,8 @@ async function notifyAfter(path: string, before: unknown, after: unknown): Promi
     const r = refOf(col, id, af);
     for (const p of mentionedIn(txt(af), people)) if (!was.has(p.email)) add([p], { kind: 'mention', ...r, body: snippet(txt(af), p.name) });
   }
+  // Anything new on the calendar: only owners and admins are told (staff and teachers aren't; teachers hear about their own lessons below)
+  if (!b4 && af && col !== 'notes') add(people.filter(p => p.role === 'owner' || p.role === 'admin'), { kind: 'lesson_new', ...refOf(col, id, af), body: newWhen(col, af) });
   if (col === 'bookings') {
     const o = b4 as unknown as Booking | undefined, n = af as unknown as Booking | null;
     const live = (b?: Booking | null): boolean => !!b && !isHire(b) && b.status !== 'Cancelled';
@@ -2692,7 +2701,8 @@ function renderNotifs(): void {
   $('#ntfBtn').setAttribute('aria-label', count ? `Notifications, ${count} new` : 'Notifications');
   if ($('#ntfMenu').classList.contains('hide')) return;
   const item = (n: Notif): string => {
-    const [g, verb] = NK[n.kind] || NK.mention;
+    const [g, v] = NK[n.kind] || NK.mention;
+    const verb = n.kind === 'lesson_new' && !n.ref.startsWith('b|') ? 'added' : v;
     return `<div class="ntf-i k-${esc(n.kind)}${n.read ? '' : ' new'}" data-n="${esc(n.id)}" role="button" tabindex="0">
      <i class="ntf-ic" aria-hidden="true">${g}</i>
      <div class="ntf-t"><p><b>${esc(n.from_name || 'Someone')}</b> ${verb} <b>${esc(n.title)}</b></p>${n.body ? `<q>${esc(n.body)}</q>` : ''}<small>${esc(ago(n.created_at))}</small></div>
