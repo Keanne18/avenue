@@ -17,7 +17,7 @@ import { enableMentions, mentionedIn, mentionHTML, snippet } from './mention';
 import { signIn, signOut, changePassword, listMembers, updateMember, callFn, ROLE_INFO, type Member, type Role } from './auth';
 import { initSophie } from './sophie';
 import { holScene, celebOf, celebIcon } from './holidays';
-import { uploadAtt, attLink, removeAtts, fileSize, fileIcon, MAX_MB, type Att } from './attach';
+import { uploadAtt, attLink, removeAtts, fileSize, fileIcon, viewKind, thumbOf, thumbCache, warmLinks, MAX_MB, type Att } from './attach';
 import { keepDeleted, listDeleted, dropDeleted, pruneDeleted, KEEP_DAYS, type Deleted } from './trash';
 import { initPickers } from './pickers';
 import { initVault, showVault, leaveVault, VAULT_QUIPS } from './vault';
@@ -1785,6 +1785,7 @@ function fillForm(c: Comm): void {
   for (const f of F) fld('#f_' + f).value = c[f] ?? '';
   paintPickers();
   attCur = (c.attachments || []).map(a => ({ ...a })); attNew = []; attSaved = false; renderAtt();
+  void fillThumbs();
   for (const k of DONE_KINDS) checkbox(k).checked = !!c.done?.[k];
   $('#mDel').classList.toggle('hide', !c.id);
   $('#mDel').textContent = 'Delete this event';
@@ -1805,11 +1806,11 @@ let attCur: Att[] = [], attNew: string[] = [], attBusy = 0, attSaved = false;
 const attUp: { id: string; name: string }[] = [];
 function renderAtt(): void {
   $('#attList').innerHTML = attCur.map(a => `<div class="att-i">
-   <span class="att-ic" aria-hidden="true">${fileIcon(a)}</span>
-   <button type="button" class="att-n" data-adl="${esc(a.path)}" title="Download ${esc(a.name)}"><b>${esc(a.name)}</b><small>${esc(fileSize(a.size))}</small></button>
+   <button type="button" class="att-th${a.thumb || thumbCache.get(a.path) ? ' pic' : ''}" data-aview="${esc(a.path)}" aria-label="View ${esc(a.name)}" tabindex="-1">${a.thumb || thumbCache.get(a.path) ? `<img src="${esc(a.thumb || thumbCache.get(a.path) || '')}" alt="">` : `<span aria-hidden="true">${fileIcon(a)}</span>`}</button>
+   <button type="button" class="att-n" data-aview="${esc(a.path)}" title="View ${esc(a.name)}"><b>${esc(a.name)}</b><small>${esc(fileSize(a.size))}</small></button>
    <button type="button" class="att-b" data-adl="${esc(a.path)}" aria-label="Download ${esc(a.name)}" title="Download">⬇</button>
    <button type="button" class="att-b att-x" data-arem="${esc(a.path)}" aria-label="Remove ${esc(a.name)}" title="Remove">${ICON.x}</button></div>`).join('')
-    + attUp.map(u => `<div class="att-i up"><span class="att-ic" aria-hidden="true">⏳</span><span class="att-n"><b>${esc(u.name)}</b><small>Uploading…</small></span></div>`).join('');
+    + attUp.map(u => `<div class="att-i up"><span class="att-th" aria-hidden="true"><span>⏳</span></span><span class="att-n"><b>${esc(u.name)}</b><small>Uploading…</small></span></div>`).join('');
 }
 async function downloadAtt(a: Att): Promise<void> {
   const url = await attLink(a);
@@ -1841,6 +1842,8 @@ attDrop.addEventListener('dragover', e => { e.preventDefault(); attDrop.classLis
 attDrop.addEventListener('dragleave', () => attDrop.classList.remove('over'));
 attDrop.addEventListener('drop', e => { e.preventDefault(); attDrop.classList.remove('over'); if (e.dataTransfer?.files.length) void addFiles(e.dataTransfer.files); });
 $('#attList').addEventListener('click', e => {
+  const vw = closest(e, '[data-aview]');
+  if (vw) { viewAtt(attCur, attCur.findIndex(x => x.path === vw.dataset.aview)); return; }
   const dl = closest(e, '[data-adl]');
   const a = dl && attCur.find(x => x.path === dl.dataset.adl);
   if (a) { void downloadAtt(a); return; }
@@ -1859,6 +1862,80 @@ new MutationObserver(() => {
   if (!attSaved && attNew.length) void removeAtts(attNew);
   attNew = [];
 }).observe($('#ov'), { attributes: true, attributeFilter: ['class'] });
+/** Pictures attached before thumbnails existed: make them once (kept with the event on the next Save). */
+async function fillThumbs(): Promise<void> {
+  const list = attCur;
+  void warmLinks(list);
+  for (const a of list) {
+    if (a.thumb) continue;
+    const t = await thumbOf(a);
+    if (list !== attCur) return; // another event was opened meanwhile
+    if (t) { a.thumb = t; renderAtt(); }
+  }
+}
+/* ---------- file viewer: look at an attachment first, download only if you want ---------- */
+let vList: Att[] = [], vAt = 0, vSeq = 0;
+function viewAtt(list: Att[], i: number): void {
+  if (i < 0 || !list[i]) return;
+  vList = list.map(a => ({ ...a })); vAt = i;
+  void warmLinks(vList);
+  showOv('#vov');
+  void paintViewer();
+}
+async function paintViewer(): Promise<void> {
+  const a = vList[vAt], seq = ++vSeq;
+  $('#vIc').textContent = fileIcon(a);
+  $('#vName').textContent = a.name;
+  $('#vMeta').textContent = fileSize(a.size) + (vList.length > 1 ? ` · ${vAt + 1} of ${vList.length}` : '');
+  $$('.vnav').forEach(b => b.classList.toggle('hide', vList.length < 2));
+  const body = $('#vBody'), open = $<HTMLAnchorElement>('#vOpen');
+  body.innerHTML = '<p class="vload">Opening…</p>';
+  open.classList.add('hide');
+  const quick = a.thumb || thumbCache.get(a.path) || '';
+  if (quick && viewKind(a) === 'image') { body.dataset.k = 'image'; body.innerHTML = `<img class="vthumb" src="${esc(quick)}" alt="">`; }
+  const url = await attLink(a, false);
+  if (seq !== vSeq) return; // moved on to another file meanwhile
+  if (!url) { body.innerHTML = '<p class="vload">Could not open this file. Try Download instead.</p>'; return; }
+  const k = viewKind(a);
+  open.href = url; open.classList.toggle('hide', k === 'none');
+  body.dataset.k = k;
+  if (k === 'image') {
+    const img = new Image();
+    img.alt = a.name; img.decoding = 'async'; img.src = url;
+    const show = (): void => { if (seq === vSeq) { body.innerHTML = ''; body.appendChild(img); } };
+    if (img.complete) show(); else { img.onload = show; img.onerror = () => { if (seq === vSeq) body.innerHTML = '<p class="vload">Could not show this picture. Try Download instead.</p>'; }; }
+    preloadNext();
+    return;
+  }
+  preloadNext();
+  body.innerHTML = k === 'pdf' ? `<iframe src="${esc(url)}#view=FitH" title="${esc(a.name)}"></iframe>`
+    : k === 'video' ? `<video src="${esc(url)}" controls playsinline></video>`
+    : k === 'audio' ? `<div class="vnone"><span aria-hidden="true">🎵</span><audio src="${esc(url)}" controls></audio></div>`
+    : k === 'text' ? `<iframe src="${esc(url)}" title="${esc(a.name)}"></iframe>`
+    : `<div class="vnone"><span aria-hidden="true">${fileIcon(a)}</span><b>No preview for this kind of file</b><small>Word, Excel and similar files open after you download them.</small><button type="button" class="pri" data-vdl>⬇ Download ${esc(a.name)}</button></div>`;
+}
+/** Quietly load the next and previous pictures so flipping through is instant. */
+function preloadNext(): void {
+  for (const d of [1, -1]) {
+    const n = vList[(vAt + d + vList.length) % vList.length];
+    if (n && vList.length > 1 && viewKind(n) === 'image') void attLink(n, false).then(u => { if (u) { const i = new Image(); i.decoding = 'async'; i.src = u; } });
+  }
+}
+function closeViewer(): void { hideOv('#vov'); vSeq++; $('#vBody').innerHTML = ''; }
+function vStep(d: number): void { if (vList.length > 1) { vAt = (vAt + d + vList.length) % vList.length; void paintViewer(); } }
+$('#vClose').onclick = closeViewer;
+$('#vPrev').onclick = () => vStep(-1);
+$('#vNext').onclick = () => vStep(1);
+$('#vDl').onclick = () => { if (vList[vAt]) void downloadAtt(vList[vAt]); };
+$('#vBody').addEventListener('click', e => { if (closest(e, '[data-vdl]') && vList[vAt]) void downloadAtt(vList[vAt]); });
+$('#vov').addEventListener('click', e => { if (e.target === e.currentTarget) closeViewer(); });
+// Esc / arrow keys work on the viewer only (the event form behind stays open)
+addEventListener('keydown', e => {
+  if ($('#vov').classList.contains('hide')) return;
+  if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); closeViewer(); }
+  else if (e.key === 'ArrowLeft') { e.stopPropagation(); vStep(-1); }
+  else if (e.key === 'ArrowRight') { e.stopPropagation(); vStep(1); }
+}, true);
 const closeEdit = (): void => { hideOv('#ov'); editing = null; };
 $('#mClose').onclick = closeEdit;
 $('#dClose').onclick = () => hideOv('#dov');
@@ -1971,7 +2048,7 @@ function renderPop(): void {
       `<label class="pstep${p.k === k ? ' cur' : ''}" style="--c:${kc(k as Kind)}"><input type="checkbox" data-tick="${esc(c.id)}|${k}" ${c.done?.[k as DoneKind] ? 'checked' : ''}><span>${esc(l)}</span><em>${esc(c[f] ? short(c[f]) : c.deadline || '')}</em></label>`).join('');
     body += pRow('🗓', steps ? `<div class="psteps">${steps}</div>` : '');
     body += pRow('✉', c.subject ? `<b>${esc(c.subject)}</b>` : '');
-    body += pRow('📎', (c.attachments || []).map(a => `<button type="button" class="patt" data-patt="${esc(a.path)}" title="Download ${esc(a.name)}">${fileIcon(a)} ${esc(a.name)}</button>`).join(''));
+    body += pRow('📎', (c.attachments || []).map(a => `<button type="button" class="patt" data-patt="${esc(a.path)}" title="View ${esc(a.name)}">${a.thumb || thumbCache.get(a.path) ? `<img src="${esc(a.thumb || thumbCache.get(a.path) || '')}" alt="">` : fileIcon(a)} ${esc(a.name)}</button>`).join(''));
     mail = !!(c.subject || c.body);
     body += pRow('📝', notesHTML(c.notes));
   } else if (p.s === 'b') {
@@ -2039,8 +2116,8 @@ $('#pop').addEventListener('click', async e => {
   }
   const pa = closest(e, '[data-patt]');
   if (pa) {
-    const a = comms.flatMap(c => c.attachments || []).find(x => x.path === pa.dataset.patt);
-    if (a) void downloadAtt(a);
+    const list = comms.find(c => (c.attachments || []).some(x => x.path === pa.dataset.patt))?.attachments || [];
+    viewAtt(list, list.findIndex(x => x.path === pa.dataset.patt));
     return;
   }
   if (closest(e, '[data-pm]')) {
