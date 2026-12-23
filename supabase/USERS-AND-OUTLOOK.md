@@ -98,3 +98,16 @@ What gets copied:
 - **Comms event dates:** as ★ all-day events.
 
 Draft, send and BAND task dates stay in the hub only, so Outlook doesn't get cluttered.
+
+---
+
+## Part C: @mentions and notifications (2 minutes)
+
+1. Go to **SQL Editor → New query**.
+2. Paste everything from `supabase/notifications.sql` and click **Run**. It should say "Success".
+3. Refresh the hub. The bell at the top right now works for everyone:
+   - **@mentions:** type `@` in any Notes box (bookings, events, comms, dashboard notes) and pick a name. That person gets a notification.
+   - **Lessons:** a teacher is told when one of their lessons is booked, moved or cancelled. When a teacher changes their own lesson, owners and admins are told.
+   - **Reminders:** teachers see "You have 2 private lessons today" in the bell, plus a little pop-up once a day.
+
+Each person only ever sees their own notifications. Old ones tidy themselves away after 30 days.

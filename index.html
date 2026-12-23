@@ -41,6 +41,8 @@
   </nav>
   <div class="sync" id="sync">Loading saved data…</div>
   <button class="themeb" id="themeBtn" type="button"></button>
+  <div class="ntf"><button type="button" class="ntf-btn" id="ntfBtn" aria-label="Notifications" title="Notifications"><b class="ntf-dot hide" id="ntfDot"></b></button>
+   <div class="ntf-menu hide" id="ntfMenu" role="dialog" aria-label="Notifications"></div></div>
   <div class="acct"><button type="button" class="acct-btn" id="acctBtn" aria-label="Your account" title="Your account">?</button>
    <div class="acct-menu hide" id="acctMenu" role="dialog" aria-label="Your account">
     <b id="acctName"></b><span id="acctMail"></span><em id="acctRole"></em>
@@ -264,7 +266,7 @@
  <div class="sec"><h3>BAND post <button class="small" id="cpP">Copy post</button></h3>
   <textarea id="f_bandPost" rows="5" placeholder="Short, scannable version for BAND"></textarea>
  </div>
- <div class="sec"><h3>Notes</h3><textarea id="f_notes" rows="4"></textarea></div>
+ <div class="sec"><h3>Notes</h3><textarea id="f_notes" rows="4" placeholder="Type @ to mention someone"></textarea></div>
  <button id="mDel" class="small" style="background:transparent;color:#c8506b">Delete this event</button>
 </div></div>
 
@@ -290,7 +292,7 @@
   <div><label for="b_len" id="b_lenLbl">Lesson length</label><select id="b_len"></select><input type="hidden" id="b_rate"></div>
   <div><label for="b_status">Status</label><select id="b_status"><option>Booked</option><option>Tentative</option><option>Cancelled</option></select></div>
   <div style="grid-column:1/-1"><label>Colour label</label><input type="hidden" id="b_label"><div class="lpick" data-for="b_label" data-scope="b"></div></div>
-  <div style="grid-column:1/-1"><label for="b_notes">Notes</label><textarea id="b_notes" rows="2"></textarea></div>
+  <div style="grid-column:1/-1"><label for="b_notes">Notes</label><textarea id="b_notes" rows="2" placeholder="Type @ to mention someone"></textarea></div>
  </div>
  <div class="sum" id="bSum"></div>
  <div class="warn hide" id="bWarn"></div>
@@ -326,7 +328,7 @@
   <div><label for="e_start">Start</label><input type="time" id="e_start" step="900"></div>
   <div><label for="e_end">End</label><input type="time" id="e_end" step="900"></div>
   <div style="grid-column:1/-1"><label>Colour label</label><input type="hidden" id="e_label"><div class="lpick" data-for="e_label"></div></div>
-  <div style="grid-column:1/-1"><label for="e_notes">Notes</label><textarea id="e_notes" rows="3"></textarea></div>
+  <div style="grid-column:1/-1"><label for="e_notes">Notes</label><textarea id="e_notes" rows="3" placeholder="Type @ to mention someone"></textarea></div>
  </div>
  <button id="eDel" class="small" style="background:transparent;color:#c8506b;margin-top:12px">Delete this event</button>
 </div></div>

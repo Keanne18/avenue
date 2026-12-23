@@ -12,6 +12,8 @@ import {
 import { TOOLS, icon, toolOf } from './tools';
 import { readSheet, toDate } from './sheet';
 import { supabaseDb } from './supabase';
+import { listPeople, listNotifs, sendNotifs, markRead, clearNotifs, pruneNotifs, watchNotifs, type Notif, type NewNotif, type NKind, type Person } from './notify';
+import { enableMentions, mentionedIn, mentionHTML, snippet } from './mention';
 import { signIn, signOut, changePassword, listMembers, updateMember, callFn, ROLE_INFO, type Member, type Role } from './auth';
 import { initSophie } from './sophie';
 import { initPickers } from './pickers';
@@ -80,6 +82,9 @@ const ownLesson = (b?: { teacher?: string }): boolean => !!b && !!me.teacher_id 
 /** May this person change this calendar item? Teachers: only their own lessons. */
 const canEditItem = (src: string, id?: string): boolean =>
   src !== 'h' && (isStaff() || (src === 'b' && ownLesson(bookings.find(b => b.id === id))));
+// Notifications & @mentions (declared early: the calendar draws before they load)
+let people: Person[] = [], notifs: Notif[] = [], notifOn = false;
+const REM_SEEN = 'hq-remind-seen', REM_TOAST = 'hq-remind-toast';
 // Users page lists (declared early: the page can open straight onto #users)
 let members: Member[] = [], uArm = '', uEdit = '', uOpen = '';
 const ROLES: Role[] = ['owner', 'admin', 'staff', 'teacher'];
@@ -982,8 +987,10 @@ async function armDel(b: HTMLElement, path: string, ov: string): Promise<void> {
   }
   b.dataset.arm = '';
   if (!db) return;
+  const before = docNow(path);
   try {
     await db.doc(path).delete();
+    void notifyAfter(path, before, null);
     toast('Deleted');
     hideOv(ov);
     form = null;
@@ -1054,7 +1061,7 @@ function move(d: DragState, date: string, min: number | null, toAllDay: boolean)
     }
     local(comms, o);
     renderAll();
-    void save('comms/' + o.id, o, true).then(ok => ok && toast(`Moved ${KL[kind]} to ${short(date)}`));
+    void save('comms/' + o.id, o, true, c).then(ok => ok && toast(`Moved ${KL[kind]} to ${short(date)}`));
   } else if (d.s === 'b') {
     const b = bookings.find(x => x.id === d.id);
     if (!b) return;
@@ -1069,7 +1076,7 @@ function move(d: DragState, date: string, min: number | null, toAllDay: boolean)
     if (c) return showClash(o, c);
     local(bookings, o);
     renderAll();
-    void save('bookings/' + o.id, o, true).then(ok => ok && toast('Booking moved to ' + short(date) + ' ' + fmtT(o.start)));
+    void save('bookings/' + o.id, o, true, b).then(ok => ok && toast('Booking moved to ' + short(date) + ' ' + fmtT(o.start)));
   } else {
     const ev = events.find(x => x.id === d.id);
     if (!ev) return;
@@ -1085,7 +1092,7 @@ function move(d: DragState, date: string, min: number | null, toAllDay: boolean)
     if (toAllDay) o.allDay = true;
     local(events, o);
     renderAll();
-    void save('events/' + o.id, o, true).then(ok => ok && toast('Moved to ' + short(o.date)));
+    void save('events/' + o.id, o, true, ev).then(ok => ok && toast('Moved to ' + short(o.date)));
   }
 }
 
@@ -1640,7 +1647,7 @@ function renderTool(): void {
    ${t.links?.length ? `<div class="card"><h3>${icon('folder')}Useful links</h3><div class="qlinks">${t.links.map(([n, u]) => `<a ${extOrHash(u)}>${esc(n)}${icon(u.startsWith('#') ? 'next' : 'ext')}</a>`).join('')}</div></div>` : ''}
    ${t.tips?.length ? `<div class="card"><h3>${icon('info')}Good to know</h3><ul class="tips">${t.tips.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
    <div class="card"><h3>${icon('doc')}My notes</h3>
-    <textarea id="noteTxt" rows="5" placeholder="${db ? 'Reminders for next time…' : 'Notes can’t be saved – the database is not connected'}" ${db ? '' : 'disabled'}>${esc(ta ?? notes[t.id] ?? '')}</textarea>
+    <textarea id="noteTxt" rows="5" placeholder="${db ? 'Reminders for next time… (type @ to mention someone)' : 'Notes can’t be saved – the database is not connected'}" ${db ? '' : 'disabled'}>${esc(ta ?? notes[t.id] ?? '')}</textarea>
     <div class="acts"><button class="pri small" id="noteSave" data-tool="${esc(t.id)}" ${db ? '' : 'disabled'}>Save notes</button>${t.id === 'bitwarden' ? '<span class="note">No passwords here, please.</span>' : ''}</div>
    </div>
   </div>`;
@@ -1812,7 +1819,7 @@ function renderPop(): void {
     body += pRow('🗓', steps ? `<div class="psteps">${steps}</div>` : '');
     body += pRow('✉', c.subject ? `<b>${esc(c.subject)}</b>` : '');
     mail = !!(c.subject || c.body);
-    body += pRow('📝', c.notes ? esc(c.notes).replace(/\n/g, '<br>') : '');
+    body += pRow('📝', notesHTML(c.notes));
   } else if (p.s === 'b') {
     const b = o as Booking, t = teacherOf(b.teacher);
     const mins = toMin(b.end) - toMin(b.start);
@@ -1823,14 +1830,14 @@ function renderPop(): void {
     if (isHire(b)) body += pRow('💬', b.reason ? esc(b.reason) : '');
     body += pRow('📍', esc(b.studio || ''));
     body += pRow('✔', `${esc(b.status)}`);
-    body += pRow('📝', b.notes ? esc(b.notes).replace(/\n/g, '<br>') : '');
+    body += pRow('📝', notesHTML(b.notes));
   } else {
     const ev = o as CalEvent, cal = calOf(ev.cal);
     title = ev.title;
     color = lab?.color || cal?.color || '#1A9FDB';
     when = dateRange(ev.date, ev.endDate) + (ev.start && !ev.allDay ? ` · ${esc(fmtT(ev.start))}${ev.end ? ' – ' + esc(fmtT(ev.end)) : ''}` : '');
     body += pRow('📅', esc(cal?.name || ''));
-    body += pRow('📝', ev.notes ? esc(ev.notes).replace(/\n/g, '<br>') : '');
+    body += pRow('📝', notesHTML(ev.notes));
   }
   const can = canEditItem(p.s, p.id);
   const labs = !can ? '' : `<div class="plabs"><span class="plabt">Status</span><button data-plab="" class="${!lab ? 'on' : ''}" style="--c:var(--mut)">Default</button>${labelsFor(sc).map(l =>
@@ -1886,7 +1893,8 @@ $('#pop').addEventListener('click', async e => {
       return;
     }
     if (!db) return;
-    try { await db.doc(popPath(p)).delete(); toast('Deleted'); closePop(); } catch { toast('Could not delete'); }
+    const before = docNow(popPath(p));
+    try { await db.doc(popPath(p)).delete(); void notifyAfter(popPath(p), before, null); toast('Deleted'); closePop(); } catch { toast('Could not delete'); }
     return;
   }
   const pl = closest(e, '[data-plab]');
@@ -2131,16 +2139,19 @@ function renderAll(): void {
   if (!$('#tov').classList.contains('hide')) renderTeachers();
   if (popAt) renderPop();
   if (route === 'users') refreshTeacherPicks();
+  renderNotifs(); maybeRemind();
   (window as unknown as { sophieDress?: () => void }).sophieDress?.();
 }
 $('#hols').innerHTML = HOL.filter(h => h[0] >= '2027').map(([d, n]) => `<b>${esc(short(d))}</b><span>${esc(n)}</span>`).join('');
 
 /* ---------- data ---------- */
-async function save(path: string, data: unknown, quiet = false): Promise<boolean> {
+async function save(path: string, data: unknown, quiet = false, prev?: unknown): Promise<boolean> {
   if (!db) { toast('Not saved – the database is not connected'); return false; }
+  const before = prev !== undefined ? prev : docNow(path);
   try {
     await db.doc(path).set(data);
     if (!quiet) toast('Saved');
+    void notifyAfter(path, before, data);
     return true;
   } catch {
     toast('Could not save – try again');
@@ -2161,6 +2172,7 @@ const loadTimer = setTimeout(() => { if (!loaded) $('#sync').textContent = 'Save
 void (async () => {
   me = await signIn();
   applyRole();
+  void initNotifs();
   db = supabaseDb() ?? (await window.claude?.use?.('db')) ?? null;
   if (!db) {
     clearTimeout(loadTimer); $('#sync').textContent = 'Not connected – changes stay on this device';
@@ -2246,7 +2258,7 @@ function refreshTeacherPicks(): void {
 }
 async function renderUsers(fresh = true): Promise<void> {
   if (me.role !== 'owner') return;
-  if (fresh) members = await listMembers();
+  if (fresh) { members = await listMembers(); void listPeople().then(p => { people = p; }); }
   $('#uRoles').innerHTML = ROLES.map(r => `<li><b>${ROLE_INFO[r][0]}</b><span>${esc(ROLE_INFO[r][1])}</span></li>`).join('');
   fld('#u_teacher').innerHTML = teacherOpts(fld('#u_teacher').value);
   $('#uCount').textContent = members.length ? `(${members.length})` : '';
@@ -2346,6 +2358,203 @@ $('#uList').addEventListener('submit', async e => {
 $('#uList').addEventListener('keydown', e => {
   if (e.key === 'Escape' && uEdit && (e.target as HTMLElement).closest('[data-uname]')) { e.preventDefault(); e.stopPropagation(); uEdit = ''; void renderUsers(false); }
 });
+/* ---------- @mentions & notifications ---------- */
+function meL(): string { return (me.email || '').toLowerCase(); }
+// Who can be picked: comms and dashboard notes are staff-only (teachers can't see those).
+enableMentions('#e_notes, #b_notes, #f_notes, #noteTxt', el =>
+  people.filter(p => p.email !== meL() && (el.id === 'e_notes' || el.id === 'b_notes' || p.role !== 'teacher')));
+const notesHTML = (t?: string): string => (t ? mentionHTML(t, people, meL()) : '');
+
+/** The saved copy of a record, before it changes (to see what's new). */
+function docNow(path: string): unknown {
+  const i = path.indexOf('/'), col = path.slice(0, i), id = path.slice(i + 1);
+  if (col === 'bookings') return bookings.find(x => x.id === id);
+  if (col === 'events') return events.find(x => x.id === id);
+  if (col === 'comms') return comms.find(x => x.id === id);
+  if (col === 'notes') return id in notes ? { id, text: notes[id] } : undefined;
+  return undefined;
+}
+const COMM_KS: [Kind, string][] = [['ev', 'eventDate'], ['due', 'dueDate'], ['send', 'sendDate'], ['prep', 'prepDate'], ['band', 'bandDate'], ['fol', 'followDate']];
+type Doc = Record<string, string | undefined>;
+/** What a notification opens: [ref, calendar day, title]. */
+function refOf(col: string, id: string, o: Doc): Pick<NewNotif, 'ref' | 'day' | 'title'> {
+  if (col === 'bookings') return { ref: 'b|' + id, day: o.date || '', title: bookingTitle(o as unknown as Booking) };
+  if (col === 'events') return { ref: 'e|' + id, day: o.date || '', title: o.title || 'an event' };
+  if (col === 'comms') {
+    const k = COMM_KS.find(([, f]) => o[f]);
+    return { ref: `m|${id}|${k?.[0] || ''}`, day: k ? o[k[1]] || '' : '', title: o.title || 'a comms event' };
+  }
+  return { ref: 'note|' + id, day: '', title: (toolOf(id)?.name || 'Dashboard') + ' notes' };
+}
+const lessonWhen = (b: Booking): string => `${short(b.date)} · ${fmtT(b.start)} – ${fmtT(b.end)}${b.studio ? ' · ' + b.studio : ''}`;
+/** After a save or delete: tell people who were newly @mentioned, and teachers whose lessons were booked/changed/cancelled. */
+async function notifyAfter(path: string, before: unknown, after: unknown): Promise<void> {
+  if (!people.length || !meL()) return;
+  const i = path.indexOf('/'), col = path.slice(0, i), id = path.slice(i + 1);
+  if (!['bookings', 'events', 'comms', 'notes'].includes(col)) return;
+  const b4 = before as Doc | undefined, af = after as Doc | null;
+  const out: NewNotif[] = [];
+  const add = (to: Person[], n: Pick<NewNotif, 'kind' | 'ref' | 'day' | 'title' | 'body'>): void => {
+    for (const p of to) if (p.email !== meL() && !out.some(x => x.to_email === p.email && x.kind === n.kind && x.ref === n.ref))
+      out.push({ ...n, to_email: p.email, from_email: meL(), from_name: me.name || me.email });
+  };
+  const txt = (o?: Doc | null): string => (o ? (col === 'notes' ? o.text : o.notes) || '' : '');
+  if (af) {
+    const was = new Set(mentionedIn(txt(b4), people).map(p => p.email));
+    const r = refOf(col, id, af);
+    for (const p of mentionedIn(txt(af), people)) if (!was.has(p.email)) add([p], { kind: 'mention', ...r, body: snippet(txt(af), p.name) });
+  }
+  if (col === 'bookings') {
+    const o = b4 as unknown as Booking | undefined, n = af as unknown as Booking | null;
+    const live = (b?: Booking | null): boolean => !!b && !isHire(b) && b.status !== 'Cancelled';
+    // a teacher changing their own lesson tells the owners/admins instead
+    const bosses = me.role === 'teacher' ? people.filter(p => p.role === 'owner' || p.role === 'admin') : [];
+    const tell = (b: Booking, kind: NKind, body: string): void =>
+      add([...people.filter(p => !!p.teacher_id && p.teacher_id === b.teacher), ...bosses], { kind, ...refOf('bookings', b.id || id, b as unknown as Doc), body });
+    if (o && n && !isHire(o) && !isHire(n) && o.teacher === n.teacher) {
+      if (live(o) && !live(n)) tell(n, 'lesson_cancelled', lessonWhen(n));
+      else if (!live(o) && live(n)) tell(n, 'lesson_new', lessonWhen(n));
+      else if (live(n) && (['date', 'start', 'end', 'studio', 'status'] as const).some(k => (o[k] || '') !== (n[k] || '')))
+        tell(n, 'lesson_changed', 'Now ' + lessonWhen(n) + (n.status === 'Tentative' ? ' (tentative)' : ''));
+    } else {
+      if (o && live(o)) tell(o, 'lesson_cancelled', lessonWhen(o));
+      if (n && live(n)) tell(n, 'lesson_new', lessonWhen(n));
+    }
+  }
+  if (out.length) await sendNotifs(out);
+}
+
+const NK: Record<NKind, [string, string]> = {
+  mention: ['@', 'mentioned you in'], lesson_new: ['+', 'booked'], lesson_changed: ['↻', 'changed'], lesson_cancelled: ['×', 'cancelled'],
+};
+function ago(iso: string): string {
+  const s = (Date.now() - Date.parse(iso)) / 1000;
+  if (s < 60) return 'Just now';
+  if (s < 3600) return Math.floor(s / 60) + 'm ago';
+  if (s < 86400) return Math.floor(s / 3600) + 'h ago';
+  const d = ymd(new Date(iso));
+  return d === addD(TODAY, -1) ? 'Yesterday' : short(d);
+}
+/** Your own private lessons on a day (teachers). */
+function myLessons(day: string): Booking[] {
+  return !me.teacher_id ? [] : bookings
+    .filter(b => b.date === day && b.teacher === me.teacher_id && !isHire(b) && b.status !== 'Cancelled')
+    .sort((a, b) => toMin(a.start) - toMin(b.start));
+}
+function remNew(): boolean { try { return myLessons(TODAY).length > 0 && localStorage.getItem(REM_SEEN) !== TODAY; } catch { return false; } }
+function remHTML(): string {
+  const t = myLessons(TODAY), tm = myLessons(addD(TODAY, 1));
+  if (!t.length && !tm.length) return '';
+  const n = (x: number): string => `${x} private lesson${x > 1 ? 's' : ''}`;
+  const li = (b: Booking): string => `<li><time>${esc(fmtT(b.start))}</time>${esc(b.student || 'Private lesson')}${b.studio ? ' · ' + esc(b.studio) : ''}</li>`;
+  return `<button type="button" class="ntf-rem${t.length ? '' : ' tmr'}" data-nrem="${t.length ? TODAY : addD(TODAY, 1)}">
+   <span class="ntf-sun" aria-hidden="true">${t.length ? '☀️' : '🌙'}</span>
+   <span class="ntf-rt"><b>${t.length ? `You have ${n(t.length)} today` : `Tomorrow you have ${n(tm.length)}`}</b>
+   <ul>${(t.length ? t : tm).map(li).join('')}</ul>
+   ${t.length && tm.length ? `<small>Tomorrow: ${n(tm.length)}, first at ${esc(fmtT(tm[0].start))}</small>` : ''}</span></button>`;
+}
+function renderNotifs(): void {
+  const unread = notifs.filter(n => !n.read), read = notifs.filter(n => n.read);
+  const count = unread.length + (remNew() ? 1 : 0);
+  const dot = $('#ntfDot');
+  dot.textContent = count > 9 ? '9+' : String(count);
+  dot.classList.toggle('hide', !count);
+  $('#ntfBtn').setAttribute('aria-label', count ? `Notifications, ${count} new` : 'Notifications');
+  if ($('#ntfMenu').classList.contains('hide')) return;
+  const item = (n: Notif): string => {
+    const [g, verb] = NK[n.kind] || NK.mention;
+    return `<div class="ntf-i k-${esc(n.kind)}${n.read ? '' : ' new'}" data-n="${esc(n.id)}" role="button" tabindex="0">
+     <i class="ntf-ic" aria-hidden="true">${g}</i>
+     <div class="ntf-t"><p><b>${esc(n.from_name || 'Someone')}</b> ${verb} <b>${esc(n.title)}</b></p>${n.body ? `<q>${esc(n.body)}</q>` : ''}<small>${esc(ago(n.created_at))}</small></div>
+     <button type="button" class="ntf-x" data-nx aria-label="Dismiss" title="Dismiss">${ICON.x}</button></div>`;
+  };
+  const rem = remHTML();
+  $('#ntfMenu').innerHTML = `<div class="ntf-h"><b>Notifications</b>${unread.length ? '<button type="button" data-nall>Mark all read</button>' : ''}</div>
+  <div class="ntf-body">${rem}${unread.length ? `<h5>New</h5>${unread.map(item).join('')}` : ''}${read.length ? `<h5>Earlier</h5>${read.map(item).join('')}` : ''}
+  ${!rem && !notifs.length ? `<div class="ntf-empty"><span aria-hidden="true">✨</span><b>All caught up!</b><small>${notifOn ? 'When someone @mentions you or books your lesson, it pops up here.' : 'Notifications aren’t switched on yet – ask the owner.'}</small></div>` : ''}</div>
+  ${read.length ? '<div class="ntf-f"><button type="button" data-nclear>Clear earlier</button></div>' : ''}`;
+}
+function goToDay(d: string): void {
+  cur = d; miniYm = d.slice(0, 7);
+  if (!phone()) view = 'month';
+  if (location.hash !== '#calendar') location.hash = '#calendar'; else renderCal();
+}
+function openRef(n: Notif): void {
+  const [s, id, k] = n.ref.split('|');
+  if (s === 'note') { location.hash = '#tool/' + id; return; }
+  if (!popObj({ s, id })) { toast('That one has been deleted'); return; }
+  goToDay(n.day || TODAY);
+  setTimeout(() => {
+    const el = $$<HTMLElement>('#v-calendar [data-o]').find(x => x.dataset.o === s + '|' + id);
+    openPop({ s, id, k: (k || undefined) as Kind | undefined, d: n.day || undefined }, el || $('#ntfBtn'));
+  }, 120);
+}
+const closeNtf = (): void => $('#ntfMenu').classList.add('hide');
+$('#ntfBtn').insertAdjacentHTML('afterbegin', icon('bell'));
+$('#ntfBtn').onclick = e => {
+  e.stopPropagation();
+  const m = $('#ntfMenu');
+  m.classList.toggle('hide');
+  $('#acctMenu').classList.add('hide');
+  if (!m.classList.contains('hide')) try { localStorage.setItem(REM_SEEN, TODAY); } catch { /* storage blocked */ }
+  renderNotifs();
+};
+document.addEventListener('click', e => { if (!(e.target as HTMLElement).closest('#ntfMenu, #ntfBtn')) closeNtf(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('#ntfMenu').classList.contains('hide')) { e.stopPropagation(); closeNtf(); $('#ntfBtn').focus(); }
+  else if (e.key === 'Enter' && (e.target as HTMLElement).matches?.('#ntfMenu [data-n]')) (e.target as HTMLElement).click();
+}, true);
+$('#ntfMenu').addEventListener('click', e => {
+  e.stopPropagation(); // the list redraws, so the outside-click check can't tell where the click was
+  if (closest(e, '[data-nall]')) {
+    const ids = notifs.filter(n => !n.read).map(n => n.id);
+    notifs.forEach(n => { n.read = true; });
+    void markRead(ids); renderNotifs(); return;
+  }
+  if (closest(e, '[data-nclear]')) {
+    const ids = notifs.filter(n => n.read).map(n => n.id);
+    notifs = notifs.filter(n => !n.read);
+    void clearNotifs(ids); renderNotifs(); return;
+  }
+  const rem = closest(e, '[data-nrem]');
+  if (rem) { closeNtf(); goToDay(rem.dataset.nrem || TODAY); return; }
+  const el = closest(e, '[data-n]'), n = el && notifs.find(x => x.id === el.dataset.n);
+  if (!n) return;
+  if (closest(e, '[data-nx]')) { notifs = notifs.filter(x => x !== n); void clearNotifs([n.id]); renderNotifs(); return; }
+  if (!n.read) { n.read = true; void markRead([n.id]); }
+  closeNtf(); renderNotifs(); openRef(n);
+});
+/** A friendly once-a-day nudge for teachers with lessons today. */
+function maybeRemind(): void {
+  const t = myLessons(TODAY);
+  if (!bookingsLoaded || !t.length) return;
+  try {
+    if (localStorage.getItem(REM_TOAST) === TODAY) return;
+    localStorage.setItem(REM_TOAST, TODAY);
+  } catch { return; }
+  setTimeout(() => toast(`☀️ You have ${t.length} private lesson${t.length > 1 ? 's' : ''} today – first at ${fmtT(t[0].start)}`), 1200);
+}
+async function initNotifs(): Promise<void> {
+  people = await listPeople();
+  const email = meL();
+  if (!email) return;
+  const list = await listNotifs(email);
+  notifOn = list !== null;
+  notifs = list || [];
+  renderNotifs();
+  if (!notifOn) return;
+  void pruneNotifs(email);
+  watchNotifs(email, (type, n) => {
+    if (type === 'INSERT') {
+      if (n.to_email !== email || !n.id || notifs.some(x => x.id === n.id)) return;
+      notifs.unshift(n as Notif);
+      toast(`🔔 ${n.from_name || 'Someone'} ${(NK[n.kind as NKind] || NK.mention)[1]} ${n.title}`);
+      $('#ntfBtn').classList.remove('ring'); void $('#ntfBtn').offsetWidth; $('#ntfBtn').classList.add('ring');
+    } else if (type === 'UPDATE') { const x = notifs.find(y => y.id === n.id); if (x) Object.assign(x, n); }
+    else if (type === 'DELETE') notifs = notifs.filter(y => y.id !== n.id);
+    renderNotifs();
+  });
+}
 const olMsg = (t: string): void => { $('#olMsg').textContent = t; };
 $('#olTest').onclick = async () => {
   olMsg('Checking…');
