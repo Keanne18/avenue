@@ -47,8 +47,14 @@ function askForPassword(): Promise<void> {
     form.onsubmit = async e => {
       e.preventDefault();
       err.textContent = '';
+      // phones sometimes slip in quote marks, spaces or a capital letter (autofill, paste, keyboard): tidy them away
+      const box = $<HTMLInputElement>('#lgEmail');
+      const email = box.value.replace(/[\s"'“”‘’`<>]/g, '').toLowerCase();
+      box.value = email;
+      if (!/^[^@]+@[^@]+\.[^@]+$/.test(email)) { err.textContent = 'Type your email address, like name@example.com'; box.focus(); return; }
+      if (!$<HTMLInputElement>('#lgPw').value) { err.textContent = 'Type your password'; $<HTMLInputElement>('#lgPw').focus(); return; }
       btn.disabled = true; btn.textContent = 'Signing in…';
-      const { error } = await sb.auth.signInWithPassword({ email: $<HTMLInputElement>('#lgEmail').value.trim(), password: $<HTMLInputElement>('#lgPw').value });
+      const { error } = await sb.auth.signInWithPassword({ email, password: $<HTMLInputElement>('#lgPw').value });
       btn.disabled = false; btn.textContent = 'Sign in';
       if (error) { err.textContent = /invalid/i.test(error.message) ? 'That email or password isn’t right. Try again?' : error.message; return; }
       $<HTMLInputElement>('#lgPw').value = '';

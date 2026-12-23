@@ -17,8 +17,8 @@
  <div class="lg-card">
   <img class="wm-black" src="/brand/avenue-wordmark-black.svg" alt="The Avenue" width="457" height="98"><img class="wm-white" src="/brand/avenue-wordmark-white.svg" alt="" width="457" height="98">
   <p class="lg-sub">Studio HQ</p>
-  <form id="lgForm">
-   <label for="lgEmail">Email</label><input id="lgEmail" type="email" autocomplete="username" required>
+  <form id="lgForm" novalidate>
+   <label for="lgEmail">Email</label><input id="lgEmail" type="text" inputmode="email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
    <label for="lgPw">Password</label><input id="lgPw" type="password" autocomplete="current-password" required>
    <p class="lg-err" id="lgErr" role="alert"></p>
    <button class="pri" id="lgBtn">Sign in</button>
