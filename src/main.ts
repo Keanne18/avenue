@@ -580,6 +580,7 @@ function openBooking(id: string | null, date = TODAY, time = '', kind = ''): voi
   $('#bDel').classList.toggle('hide', !id);
   if (!teachers.length && !isHire(b)) toast('Add your teachers first – tap “Manage teachers & rates”');
   bLive();
+  draftStart('b', b.id);
   showOv('#bov');
 }
 function readB(): Booking {
@@ -664,7 +665,7 @@ $('#bSave').onclick = async () => {
   if (!b.id) b.id = uid('B');
   // the price isn't stored on the booking (teachers can see bookings but not prices); it comes from the teacher's rates
   const { rate: _price, ...keep } = b;
-  if (await save('bookings/' + b.id, keep)) { hideOv('#bov'); form = null; }
+  if (await save('bookings/' + b.id, keep)) { draftDone(); hideOv('#bov'); form = null; }
 };
 $('#bDel').onclick = e => { if (form) void armDel(e.currentTarget as HTMLElement, 'bookings/' + form.id, '#bov'); };
 
@@ -961,6 +962,7 @@ function openEvent(id: string | null, date = TODAY, time = '', cal?: string): vo
   $('#eTitle').textContent = id ? 'Edit event' : 'New event';
   $('#eDel').classList.toggle('hide', !id);
   $('#eDel').textContent = 'Delete this event';
+  draftStart('e', ev.id);
   showOv('#eov');
   fld('#e_title').focus();
 }
@@ -976,7 +978,7 @@ $('#eSave').onclick = async () => {
   const ev = readE();
   if (!ev.title || !ev.date) return toast('Add a title and date');
   if (!ev.id) ev.id = uid('E');
-  if (await save('events/' + ev.id, ev)) { hideOv('#eov'); form = null; }
+  if (await save('events/' + ev.id, ev)) { draftDone(); hideOv('#eov'); form = null; }
 };
 $('#eDel').onclick = e => { if (form) void armDel(e.currentTarget as HTMLElement, 'events/' + form.id, '#eov'); };
 /** Two-click delete: the first click arms the button for 4 seconds. */
@@ -997,6 +999,7 @@ async function armDel(b: HTMLElement, path: string, ov: string): Promise<void> {
     void notifyAfter(path, before, null);
     void notifyDeleted(path, before, kept);
     toast(isAdmin() ? 'Deleted – you can restore it from the bell for 30 days' : 'Deleted');
+    draftDone();
     hideOv(ov);
     form = null;
     editing = null;
@@ -1776,6 +1779,7 @@ function openEdit(id: string | null, date?: string): void {
   if (!c) return;
   editing = { ...c, done: { ...(c.done || {}) } };
   fillForm(editing);
+  draftStart('m', c.id);
   hideOv('#dov');
   showOv('#ov');
   fld('#f_title').focus();
@@ -1784,7 +1788,7 @@ function fillForm(c: Comm): void {
   $('#mTitle').textContent = c.id ? c.id : 'New comms event';
   for (const f of F) fld('#f_' + f).value = c[f] ?? '';
   paintPickers();
-  attCur = (c.attachments || []).map(a => ({ ...a })); attNew = []; attSaved = false; renderAtt();
+  attCur = (c.attachments || []).map(a => ({ ...a })); attNew = []; renderAtt();
   void fillThumbs();
   for (const k of DONE_KINDS) checkbox(k).checked = !!c.done?.[k];
   $('#mDel').classList.toggle('hide', !c.id);
@@ -1802,7 +1806,7 @@ function readForm(): Comm {
   return o;
 }
 /* ---------- attachments on a comms event ---------- */
-let attCur: Att[] = [], attNew: string[] = [], attBusy = 0, attSaved = false;
+let attCur: Att[] = [], attNew: string[] = [], attBusy = 0;
 const attUp: { id: string; name: string }[] = [];
 function renderAtt(): void {
   $('#attList').innerHTML = attCur.map(a => `<div class="att-i">
@@ -1856,12 +1860,6 @@ $('#attList').addEventListener('click', e => {
     renderAtt();
   }
 });
-// Closing the form without saving: files uploaded in this visit are removed again
-new MutationObserver(() => {
-  if (!$('#ov').classList.contains('hide')) return;
-  if (!attSaved && attNew.length) void removeAtts(attNew);
-  attNew = [];
-}).observe($('#ov'), { attributes: true, attributeFilter: ['class'] });
 /** Pictures attached before thumbnails existed: make them once (kept with the event on the next Save). */
 async function fillThumbs(): Promise<void> {
   const list = attCur;
@@ -1964,7 +1962,7 @@ $('#mSave').onclick = async () => {
   if (attBusy) { toast('Wait for the files to finish uploading'); return; }
   const was = (editing?.attachments || []).map(a => a.path);
   if (await save('comms/' + o.id, o)) {
-    attSaved = true;
+    draftDone();
     // files taken off this event are deleted for good once it's saved
     void removeAtts(was.filter(p => !attCur.some(a => a.path === p)));
     closeEdit();
@@ -2380,7 +2378,7 @@ initVault($('#v-vault'), { toast, copy });
 addEventListener('hashchange', go);
 
 function renderAll(): void {
-  renderCal(); renderTodo(); renderReg(); renderTpls(); renderLinks(); renderHome(); renderTool(); renderTasks(); renderInfo();
+  renderCal(); renderTodo(); renderReg(); renderTpls(); renderLinks(); renderHome(); renderTool(); renderTasks(); renderInfo(); renderDraftBar();
   if (!$('#tov').classList.contains('hide')) renderTeachers();
   if (popAt) renderPop();
   if (route === 'users') refreshTeacherPicks();
@@ -3043,6 +3041,152 @@ $('#olSync').onclick = async () => {
   const r = await callFn('outlook-sync', { action: 'resync' });
   olMsg(r.error ? '⚠️ ' + r.error : `✅ Done – ${r.added || 0} added, ${r.updated || 0} updated, ${r.removed || 0} removed.`);
 };
+
+/* ---------- drafts: unsaved work is kept (on this device) and can be picked up again ---------- */
+type DKind = 'm' | 'b' | 'e';
+interface Draft { key: string; kind: DKind; id: string; title: string; data: unknown; at: string; files?: string[] }
+const DRAFTS = 'hq-drafts-v1';
+const D_OV: Record<DKind, string> = { m: '#ov', b: '#bov', e: '#eov' };
+const D_NAME: Record<DKind, string> = { m: 'Comms event', b: 'Studio booking', e: 'Calendar event' };
+function loadDrafts(): Draft[] {
+  try { const l = JSON.parse(localStorage.getItem(DRAFTS) || '[]') as Draft[]; return Array.isArray(l) ? l : []; } catch { return []; }
+}
+function putDrafts(l: Draft[]): void {
+  try { localStorage.setItem(DRAFTS, JSON.stringify(l.slice(0, 20))); } catch { /* storage full or blocked */ }
+  renderDraftBar();
+}
+/** The form that's open right now: which draft it writes to, and what it looked like when opened. */
+let dOpen: { kind: DKind; key: string; id: string; base: string; saved: boolean; comm?: Comm } | null = null;
+let dTimer = 0;
+/** Read the open form. Closing it clears which event it was, so put that back for the moment it takes to read. */
+function readKind(k: DKind): unknown {
+  const ed = editing, fm = form;
+  if (k === 'm' && !editing && dOpen?.comm) editing = dOpen.comm;
+  if (k !== 'm' && !form && dOpen) form = { type: k, id: dOpen.id } as FormState;
+  try { return k === 'm' ? readForm() : k === 'b' ? readB() : readE(); } finally { editing = ed; form = fm; }
+}
+/** The same data written the same way every time (so key order doesn't count as a change). */
+function canon(v: unknown): string {
+  return JSON.stringify(v, (_k, x: unknown) => x && typeof x === 'object' && !Array.isArray(x)
+    ? Object.fromEntries(Object.entries(x as Record<string, unknown>).filter(([, y]) => y !== undefined && y !== '').sort(([a], [b2]) => (a < b2 ? -1 : 1))) : x);
+}
+function draftTitle(k: DKind, d: unknown): string {
+  const o = d as Record<string, string | undefined>;
+  if (k === 'b') return o.kind === 'hire' ? 'Studio hire' + (o.hirer ? ' – ' + o.hirer : '') : (teacherOf(o.teacher || '')?.name || 'Private lesson') + (o.student ? ' · ' + o.student : '');
+  return o.title || (k === 'm' ? 'Untitled comms event' : 'Untitled event');
+}
+/** Start watching a form that has just been opened. A draft already kept for it is put back in. */
+function draftStart(k: DKind, id: string): void {
+  const key = id ? `${k}|${id}` : `${k}|new:${uid('D')}`;
+  dOpen = { kind: k, key, id, base: '', saved: false, comm: k === 'm' && editing ? { ...editing } : undefined };
+  dOpen.base = canon(readKind(k));
+  const old = id ? loadDrafts().find(d => d.key === key) : undefined;
+  if (old) { fillKind(old); draftBanner(k, old, true); } else draftBanner(k, null);
+}
+/** Keep the open form as a draft if it has changes (or drop the draft if it's back to how it was). */
+function draftKeep(): boolean {
+  if (!dOpen || dOpen.saved) return false;
+  const k = dOpen.kind, data = readKind(k), now = canon(data);
+  const rest = loadDrafts().filter(d => d.key !== dOpen!.key);
+  if (now === dOpen.base) { putDrafts(rest); return false; }
+  putDrafts([{ key: dOpen.key, kind: k, id: dOpen.id, title: draftTitle(k, data), data, at: new Date().toISOString(), files: k === 'm' ? [...attNew] : undefined }, ...rest]);
+  return true;
+}
+/** Saved or deleted for real: the draft goes. */
+function draftDone(): void {
+  if (!dOpen) return;
+  const key = dOpen.key;
+  dOpen.saved = true;
+  putDrafts(loadDrafts().filter(d => d.key !== key));
+}
+function fillKind(d: Draft): void {
+  if (d.kind === 'm') {
+    editing = { ...(d.data as Comm) }; fillForm(editing); attNew = [...(d.files || [])];
+  } else if (d.kind === 'b') {
+    const b = d.data as Booking;
+    fillBooking(b); $<HTMLSelectElement>('#b_teacher').disabled = me.role === 'teacher';
+    setBKind(b.kind || ''); $('#bDel').classList.toggle('hide', !b.id); bLive();
+  } else {
+    const ev = d.data as CalEvent;
+    fillEvent(ev); $('#eTitle').textContent = ev.id ? 'Edit event' : 'New event'; $('#eDel').classList.toggle('hide', !ev.id);
+  }
+}
+/** Open a kept draft to carry on. */
+function draftResume(key: string): void {
+  const d = loadDrafts().find(x => x.key === key);
+  if (!d) return;
+  if (d.kind !== 'b' && !isStaff()) return;
+  closeDraftMenu();
+  $$('.ov').forEach(o => o.classList.add('hide'));
+  fillKind(d);
+  dOpen = { kind: d.kind, key: d.key, id: d.id, base: '', saved: false, comm: d.kind === 'm' && editing ? { ...editing } : undefined };
+  draftBanner(d.kind, d, false);
+  showOv(D_OV[d.kind]);
+}
+function draftDiscard(key: string): void {
+  const d = loadDrafts().find(x => x.key === key);
+  if (d?.files?.length) void removeAtts(d.files); // files added in that draft and never saved
+  putDrafts(loadDrafts().filter(x => x.key !== key));
+}
+/** The little note at the top of a form that came from a draft. */
+function draftBanner(k: DKind, d: Draft | null, restored = false): void {
+  const el = $(D_OV[k] + ' .dban');
+  el.classList.toggle('hide', !d);
+  if (!d) return;
+  el.innerHTML = `<span aria-hidden="true">📝</span><span><b>${restored ? 'Your unsaved changes are back' : 'Unsaved draft'}</b><small>From ${esc(ago(d.at).toLowerCase())}. Tap Save when you’re done.</small></span><button type="button" data-ddisc>${d.id ? 'Undo changes' : 'Discard draft'}</button>`;
+}
+// a banner spot at the top of each form
+(Object.keys(D_OV) as DKind[]).forEach(k => {
+  $(D_OV[k] + ' .sh').insertAdjacentHTML('afterend', '<div class="dban hide" role="status"></div>');
+  const ov = $(D_OV[k]);
+  // keep a draft a moment after each change (so even a closed tab or a crash loses nothing)
+  const tick = (): void => { if (dOpen?.kind === k) { clearTimeout(dTimer); dTimer = window.setTimeout(draftKeep, 700); } };
+  ov.addEventListener('input', tick); ov.addEventListener('change', tick);
+  ov.addEventListener('click', e => {
+    if (!closest(e, '[data-ddisc]') || !dOpen || dOpen.kind !== k) return;
+    const key = dOpen.key, id = dOpen.id;
+    draftDiscard(key);
+    dOpen.saved = true; // nothing left to keep
+    hideOv(D_OV[k]); if (k === 'm') editing = null; else form = null;
+    toast(id ? 'Changes undone' : 'Draft discarded');
+  });
+  // closing the form in any way (✕, Esc, a tap outside): keep the work as a draft
+  new MutationObserver(() => {
+    if (!ov.classList.contains('hide') || !dOpen || dOpen.kind !== k) return;
+    clearTimeout(dTimer);
+    const kept = draftKeep(), saved = dOpen.saved;
+    if (k === 'm') { if (!kept && !saved && attNew.length) void removeAtts(attNew); attNew = []; }
+    dOpen = null;
+    if (kept) toast('📝 Kept as a draft – tap “Drafts” at the bottom to carry on');
+  }).observe(ov, { attributes: true, attributeFilter: ['class'] });
+});
+// the "Drafts" button, bottom-left, whenever there's unsaved work
+document.body.insertAdjacentHTML('beforeend', '<div class="dbar hide" id="dBar"><button type="button" class="dbar-b" id="dBtn" aria-haspopup="true"></button><div class="dmenu hide" id="dMenu" role="dialog" aria-label="Drafts"></div></div>');
+function closeDraftMenu(): void { $('#dMenu').classList.add('hide'); }
+function renderDraftBar(): void {
+  if (!document.getElementById('dBar')) return; // not set up yet (the page is still starting)
+  const l = loadDrafts().filter(d => d.kind === 'b' || isStaff());
+  $('#dBar').classList.toggle('hide', !l.length || !me.email);
+  if (!l.length) { closeDraftMenu(); return; }
+  $('#dBtn').innerHTML = `<span aria-hidden="true">📝</span> ${l.length} unsaved draft${l.length > 1 ? 's' : ''}`;
+  $('#dMenu').innerHTML = `<div class="dmenu-h"><b>Unsaved drafts</b><small>Kept on this device until you save or discard them</small></div>` + l.map(d => `
+   <div class="dm-i"><button type="button" class="dm-go" data-dgo="${esc(d.key)}"><b>${esc(d.title)}</b><small>${esc(D_NAME[d.kind])}${d.id ? ' (changes)' : ' (new)'} · ${esc(ago(d.at))}</small></button>
+    <button type="button" class="pri small" data-dgo="${esc(d.key)}">Continue</button>
+    <button type="button" class="dm-x" data-dx="${esc(d.key)}" aria-label="Discard ${esc(d.title)}" title="Discard">${ICON.x}</button></div>`).join('');
+}
+$('#dBtn').onclick = e => { e.stopPropagation(); $('#dMenu').classList.toggle('hide'); renderDraftBar(); };
+$('#dMenu').addEventListener('click', e => {
+  e.stopPropagation();
+  const go = closest(e, '[data-dgo]');
+  if (go) { draftResume(go.dataset.dgo || ''); return; }
+  const x = closest(e, '[data-dx]');
+  if (x) {
+    if (x.dataset.arm !== '1') { x.dataset.arm = '1'; x.classList.add('arm'); x.title = 'Tap again to discard'; toast('Tap ✕ again to throw this draft away'); setTimeout(() => { x.dataset.arm = ''; x.classList.remove('arm'); }, 3500); return; }
+    draftDiscard(x.dataset.dx || ''); toast('Draft discarded');
+  }
+});
+document.addEventListener('click', e => { if (!(e.target as HTMLElement).closest('#dBar')) closeDraftMenu(); });
+renderDraftBar();
 
 /* ---------- keep work across page updates ---------- */
 const hot = window.claude?.hot;

@@ -1379,3 +1379,24 @@ header .sync{margin-bottom:9px}
 .att-i{padding:6px 6px 6px 6px}
 .patt img{width:22px;height:22px;border-radius:5px;object-fit:cover;flex:none}
 .vthumb{width:min(100%,900px);max-height:100%;object-fit:contain;filter:blur(6px);opacity:.85}
+
+/* ---------- drafts ---------- */
+.dban{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:10px 12px;border-radius:14px;background:color-mix(in srgb,#F6B73C 16%,var(--card));border:1px solid color-mix(in srgb,#F6B73C 45%,var(--line))}
+.dban>span:first-child{font-size:20px}
+.dban>span:nth-child(2){flex:1;display:grid;min-width:0}
+.dban b{font:600 14px var(--hd)}.dban small{font-size:12.5px;color:var(--mut)}
+.dban button{flex:none;min-height:34px;padding:0 12px;border-radius:999px;background:var(--card);border:1px solid var(--line);box-shadow:none;font:600 12.5px var(--hd);color:#B5701A}
+.dbar{position:fixed;left:16px;bottom:16px;z-index:45}
+.dbar-b{display:flex;align-items:center;gap:6px;min-height:42px;padding:0 16px;border-radius:999px;background:#F6B73C;color:#3a2a10;font:700 14px var(--hd);box-shadow:0 10px 24px -10px rgba(0,0,0,.45);border:0}
+.dbar-b span{font-size:17px}
+.dmenu{position:absolute;left:0;bottom:52px;width:min(380px,calc(100vw - 32px));max-height:60vh;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:0 24px 60px -16px rgba(12,12,14,.45);padding:8px}
+.dmenu-h{display:grid;padding:6px 8px 8px}.dmenu-h b{font:700 15px var(--hd)}.dmenu-h small{font-size:12px;color:var(--mut)}
+.dm-i{display:flex;align-items:center;gap:6px;padding:6px;border-radius:12px}
+.dm-i:hover{background:var(--pale)}
+.dm-go{flex:1;min-width:0;display:grid;text-align:left;background:none;border:0;box-shadow:none;padding:2px 4px;min-height:0;color:inherit;font:inherit;cursor:pointer}
+.dm-go b{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dm-go small{font-size:12px;color:var(--mut)}
+.dm-i .pri.small{flex:none;min-height:34px;padding:0 12px}
+.dm-x{flex:none;width:34px;height:34px;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;background:none;box-shadow:none;color:var(--mut)}
+.dm-x svg{width:15px;height:15px}.dm-x.arm{background:#C8506B;color:#fff}
+@media(max-width:560px){.dbar{left:10px;bottom:10px}.dbar-b{min-height:40px;padding:0 13px;font-size:13px}}
