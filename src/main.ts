@@ -16,7 +16,7 @@ import { listPeople, listNotifs, sendNotifs, markRead, clearNotifs, pruneNotifs,
 import { enableMentions, mentionedIn, mentionHTML, snippet } from './mention';
 import { signIn, signOut, changePassword, listMembers, updateMember, callFn, ROLE_INFO, type Member, type Role } from './auth';
 import { initSophie } from './sophie';
-import { holScene } from './holidays';
+import { holScene, celebOf, celebIcon } from './holidays';
 import { uploadAtt, attLink, removeAtts, fileSize, fileIcon, MAX_MB, type Att } from './attach';
 import { keepDeleted, listDeleted, dropDeleted, pruneDeleted, KEEP_DAYS, type Deleted } from './trash';
 import { initPickers } from './pickers';
@@ -346,8 +346,8 @@ function renderMonth(by: Record<string, CalItem[]>): void {
     if (i === 35 && dt.getMonth() !== m - 1) break;
     const list = (by[s] || []).filter(x => x.src !== 'h')
       .sort((a, b) => (a.allDay ? 0 : 1) - (b.allDay ? 0 : 1) || toMin(a.start) - toMin(b.start));
-    const hol = shown('hol') && holMap[s];
-    h += `<div class="day ${dt.getMonth() !== m - 1 ? 'out' : ''} ${s === TODAY ? 'today' : ''} ${hol ? 'hol' : ''} ${s === cur && phone() ? 'sel' : ''}" data-d="${s}" data-drop><div class="n"><b>${dt.getDate()}</b></div>${hol ? `<div class="hl">${esc(hol)}</div>` : ''}${list.slice(0, 4).map(chip).join('')}${list.length > 4 ? `<span class="more">+${list.length - 4} more</span>` : ''}${hol ? holScene(hol) : ''}</div>`;
+    const hol = shown('hol') && holMap[s], cel = hol ? '' : celebOf(s);
+    h += `<div class="day ${dt.getMonth() !== m - 1 ? 'out' : ''} ${s === TODAY ? 'today' : ''} ${hol ? 'hol' : ''}${cel ? 'celeb' : ''} ${s === cur && phone() ? 'sel' : ''}" data-d="${s}" data-drop><div class="n"><b>${dt.getDate()}</b></div>${hol || cel ? `<div class="hl${cel ? ' cl' : ''}">${esc(hol || cel)}</div>` : ''}${list.slice(0, 4).map(chip).join('')}${list.length > 4 ? `<span class="more">+${list.length - 4} more</span>` : ''}${hol || cel ? holScene(hol || cel) : ''}</div>`;
   }
   $('#calv').innerHTML = `<div class="grid">${h}</div>${phone() ? agendaHTML(by) : ''}`;
 }
@@ -425,7 +425,7 @@ function openDay(s: string, anchor?: HTMLElement): void {
   const list = items().filter(x => x.d === s && x.src !== 'h').sort((a, b) => toMin(a.start) - toMin(b.start));
   $('#dTitle').textContent = nice(s);
   $('#dAdd').dataset.d = s;
-  $('#dList').innerHTML = (holMap[s] ? `<p class="hl" style="font-size:14px">${esc(holMap[s])} – NSW public holiday</p>` : '')
+  $('#dList').innerHTML = (holMap[s] ? `<p class="hl" style="font-size:14px">${esc(holMap[s])} – NSW public holiday</p>` : celebOf(s) ? `<p class="hl cl" style="font-size:14px">${celebIcon(celebOf(s))} ${esc(celebOf(s))}</p>` : '')
     + (list.length ? list.map(x => x.src === 'm' && x.k
       ? rowHTML({ d: x.d, k: x.k, c: comms.find(c => c.id === x.id) })
       : `<div class="row"><span class="pill" style="--c:${esc(x.color)}">${x.start ? esc(fmtT(x.start)) : 'All day'}</span><div class="t"${openAttr(x)}>${esc(x.title)}<small>${x.start ? esc(fmtT(x.start) + ' – ' + fmtT(x.end)) : ''}${x.sub ? ' · ' + esc(x.sub) : ''}</small></div></div>`).join('')
@@ -1113,7 +1113,7 @@ function renderTodo(): void {
     let h = '', last = '';
     for (const x of a) {
       if (x.d !== last) {
-        h += `<div class="dh">${x.d === TODAY ? 'Today · ' : ''}${esc(nice(x.d))}${holMap[x.d] ? ' · ' + esc(holMap[x.d]) : ''}</div>`;
+        h += `<div class="dh">${x.d === TODAY ? 'Today · ' : ''}${esc(nice(x.d))}${holMap[x.d] ? ' · ' + esc(holMap[x.d]) : celebOf(x.d) ? ' · ' + celebIcon(celebOf(x.d)) + ' ' + esc(celebOf(x.d)) : ''}</div>`;
         last = x.d;
       }
       h += rowHTML(x);
@@ -1653,9 +1653,9 @@ function renderFeatCal(): void {
     const dt = new Date(start);
     dt.setDate(start.getDate() + i);
     if (i === 35 && dt.getMonth() !== m) break;
-    const s = ymd(dt), hol = shown('hol') && holMap[s];
+    const s = ymd(dt), hol = shown('hol') && holMap[s], cel = hol ? '' : celebOf(s);
     const list = (by[s] || []).sort((a, b) => (a.allDay ? 0 : 1) - (b.allDay ? 0 : 1) || toMin(a.start) - toMin(b.start));
-    h += `<span class="fc-d${dt.getMonth() !== m ? ' out' : ''}${s === TODAY ? ' today' : ''}${hol ? ' hol' : ''}" data-fcday="${s}"${hol ? ` title="${esc(hol)}"` : ''}><b>${dt.getDate()}</b>${list.map(x => `<i style="--c:${esc(x.color)}" title="${esc(tip(x))}">${esc(x.title)}</i>`).join('')}${hol ? holScene(hol) : ''}</span>`;
+    h += `<span class="fc-d${dt.getMonth() !== m ? ' out' : ''}${s === TODAY ? ' today' : ''}${hol ? ' hol' : ''}${cel ? ' celeb' : ''}" data-fcday="${s}"${hol || cel ? ` title="${esc(hol || cel)}"` : ''}><b>${dt.getDate()}</b>${list.map(x => `<i style="--c:${esc(x.color)}" title="${esc(tip(x))}">${esc(x.title)}</i>`).join('')}${hol || cel ? holScene(hol || cel) : ''}</span>`;
   }
   $('#fcGrid').innerHTML = h;
   const next = bookings.filter(b => b.date >= TODAY && b.status !== 'Cancelled')

@@ -1318,3 +1318,29 @@ header .sync{margin-bottom:9px}
 .att-plus{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:var(--rose);color:#fff;font-size:18px;font-weight:700}
 .att-drop span:last-child{display:grid}.att-drop b{font:600 14px var(--hd)}.att-drop small{font-size:12px;color:var(--mut)}
 .patt{display:inline-flex;align-items:center;gap:4px;margin:0 6px 6px 0;padding:4px 10px;min-height:30px;border-radius:999px;background:var(--pale);color:inherit;border:1px solid var(--line);box-shadow:none;font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---------- celebrations (not public holidays): Valentine's Day ---------- */
+.day.celeb,.fc-d.celeb{background:linear-gradient(160deg,color-mix(in srgb,#FF7AA2 14%,var(--card)),var(--card) 75%)}
+.hl.cl{color:#D63D6C}
+.hs-beat{transform-box:fill-box;transform-origin:50% 60%;animation:hsBeat 1.4s ease-in-out infinite}
+@keyframes hsBeat{0%,40%,100%{transform:scale(1)}12%{transform:scale(1.13)}24%{transform:scale(.98)}32%{transform:scale(1.08)}}
+.hs-float{transform-box:fill-box;transform-origin:center;opacity:0;animation:hsFloat 3.3s ease-out infinite;animation-delay:var(--d)}
+@keyframes hsFloat{0%{opacity:0;transform:translateY(14px) scale(.6)}20%{opacity:.95}100%{opacity:0;transform:translate(3px,-14px) scale(1.1)}}
+.hs-env{transform-box:fill-box;transform-origin:50% 100%;animation:hsSway 3s ease-in-out infinite}
+
+/* more fun days */
+.hs-lant{transform-box:fill-box;transform-origin:50% 0;animation:hsSway 2.6s ease-in-out infinite}.hs-lant.b{animation-delay:-1.1s}
+.hs-spin{transform-box:fill-box;transform-origin:center;animation:hsSpin 6s linear infinite;animation-delay:var(--d,0s)}
+.hs-jump{transform-box:fill-box;transform-origin:50% 100%;animation:hsJump 1.2s ease-in-out infinite;animation-delay:var(--d)}
+@keyframes hsJump{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-4px)}}
+.hs-tap{transform-box:fill-box;transform-origin:30% 100%;animation:hsTap .9s ease-in-out infinite alternate}.hs-tap.b{animation-delay:-.45s}
+@keyframes hsTap{from{transform:rotate(-6deg)}to{transform:rotate(6deg) translateY(-2px)}}
+.hs-bob{transform-box:fill-box;animation:hsBob 2s ease-in-out infinite}
+@keyframes hsBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+.hs-flap{transform-box:fill-box;transform-origin:center;animation:hsFlap .35s ease-in-out infinite alternate}
+@keyframes hsFlap{from{transform:scaleY(1)}to{transform:scaleY(.35)}}
+.hs-glow{animation:hsGlow 1.6s ease-in-out infinite}
+@keyframes hsGlow{0%,100%{opacity:1}45%{opacity:.55}55%{opacity:.9}70%{opacity:.6}}
+.hs-twk.c{animation-delay:1.2s}
+.hs-twirl{transform-box:fill-box;transform-origin:50% 50%;animation:hsTwirl 2.6s ease-in-out infinite}
+@keyframes hsTwirl{0%,30%{transform:scaleX(1)}50%{transform:scaleX(-1)}70%,100%{transform:scaleX(1)}}
