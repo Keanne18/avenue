@@ -17,6 +17,7 @@ import { enableMentions, mentionedIn, mentionHTML, snippet } from './mention';
 import { signIn, signOut, changePassword, listMembers, updateMember, callFn, ROLE_INFO, type Member, type Role } from './auth';
 import { initSophie } from './sophie';
 import { holScene } from './holidays';
+import { uploadAtt, attLink, removeAtts, fileSize, fileIcon, MAX_MB, type Att } from './attach';
 import { keepDeleted, listDeleted, dropDeleted, pruneDeleted, KEEP_DAYS, type Deleted } from './trash';
 import { initPickers } from './pickers';
 import { initVault, showVault, leaveVault, VAULT_QUIPS } from './vault';
@@ -1783,6 +1784,7 @@ function fillForm(c: Comm): void {
   $('#mTitle').textContent = c.id ? c.id : 'New comms event';
   for (const f of F) fld('#f_' + f).value = c[f] ?? '';
   paintPickers();
+  attCur = (c.attachments || []).map(a => ({ ...a })); attNew = []; attSaved = false; renderAtt();
   for (const k of DONE_KINDS) checkbox(k).checked = !!c.done?.[k];
   $('#mDel').classList.toggle('hide', !c.id);
   $('#mDel').textContent = 'Delete this event';
@@ -1795,8 +1797,68 @@ function readForm(): Comm {
   }
   o.done = {};
   for (const k of DONE_KINDS) if (checkbox(k).checked) o.done[k] = true;
+  if (attCur.length) o.attachments = attCur.map(a => ({ ...a })); else delete o.attachments;
   return o;
 }
+/* ---------- attachments on a comms event ---------- */
+let attCur: Att[] = [], attNew: string[] = [], attBusy = 0, attSaved = false;
+const attUp: { id: string; name: string }[] = [];
+function renderAtt(): void {
+  $('#attList').innerHTML = attCur.map(a => `<div class="att-i">
+   <span class="att-ic" aria-hidden="true">${fileIcon(a)}</span>
+   <button type="button" class="att-n" data-adl="${esc(a.path)}" title="Download ${esc(a.name)}"><b>${esc(a.name)}</b><small>${esc(fileSize(a.size))}</small></button>
+   <button type="button" class="att-b" data-adl="${esc(a.path)}" aria-label="Download ${esc(a.name)}" title="Download">⬇</button>
+   <button type="button" class="att-b att-x" data-arem="${esc(a.path)}" aria-label="Remove ${esc(a.name)}" title="Remove">${ICON.x}</button></div>`).join('')
+    + attUp.map(u => `<div class="att-i up"><span class="att-ic" aria-hidden="true">⏳</span><span class="att-n"><b>${esc(u.name)}</b><small>Uploading…</small></span></div>`).join('');
+}
+async function downloadAtt(a: Att): Promise<void> {
+  const url = await attLink(a);
+  if (!url) { toast('Could not open that file'); return; }
+  const l = document.createElement('a');
+  l.href = url; l.download = a.name; l.rel = 'noopener';
+  document.body.appendChild(l); l.click(); l.remove();
+}
+async function addFiles(files: FileList | File[]): Promise<void> {
+  for (const f of [...files]) {
+    if (f.size > MAX_MB * 1024 * 1024) { toast(`${f.name} is over ${MAX_MB} MB – too big to attach`); continue; }
+    const u = { id: crypto.randomUUID(), name: f.name };
+    attUp.push(u); attBusy++; renderAtt();
+    const r = await uploadAtt(f);
+    attUp.splice(attUp.indexOf(u), 1); attBusy--;
+    if (typeof r === 'string') toast(r);
+    else if ($('#ov').classList.contains('hide')) void removeAtts([r.path]); // form closed while uploading
+    else { attCur.push(r); attNew.push(r.path); }
+    renderAtt();
+  }
+}
+$('#attIn').addEventListener('change', e => {
+  const i = e.target as HTMLInputElement;
+  if (i.files?.length) void addFiles(i.files);
+  i.value = '';
+});
+const attDrop = $('#attDrop');
+attDrop.addEventListener('dragover', e => { e.preventDefault(); attDrop.classList.add('over'); });
+attDrop.addEventListener('dragleave', () => attDrop.classList.remove('over'));
+attDrop.addEventListener('drop', e => { e.preventDefault(); attDrop.classList.remove('over'); if (e.dataTransfer?.files.length) void addFiles(e.dataTransfer.files); });
+$('#attList').addEventListener('click', e => {
+  const dl = closest(e, '[data-adl]');
+  const a = dl && attCur.find(x => x.path === dl.dataset.adl);
+  if (a) { void downloadAtt(a); return; }
+  const rm = closest(e, '[data-arem]');
+  if (rm) {
+    const p = rm.dataset.arem || '';
+    attCur = attCur.filter(x => x.path !== p);
+    // a file added just now (never saved) can go straight away
+    if (attNew.includes(p)) { attNew = attNew.filter(x => x !== p); void removeAtts([p]); }
+    renderAtt();
+  }
+});
+// Closing the form without saving: files uploaded in this visit are removed again
+new MutationObserver(() => {
+  if (!$('#ov').classList.contains('hide')) return;
+  if (!attSaved && attNew.length) void removeAtts(attNew);
+  attNew = [];
+}).observe($('#ov'), { attributes: true, attributeFilter: ['class'] });
 const closeEdit = (): void => { hideOv('#ov'); editing = null; };
 $('#mClose').onclick = closeEdit;
 $('#dClose').onclick = () => hideOv('#dov');
@@ -1822,7 +1884,14 @@ $('#mSave').onclick = async () => {
     const nums = comms.map(c => { const m = /^COM-(\d+)$/.exec(c.id); return m ? Number(m[1]) : 0; });
     o.id = 'COM-' + pad(Math.max(86, ...nums) + 1);
   }
-  if (await save('comms/' + o.id, o)) closeEdit();
+  if (attBusy) { toast('Wait for the files to finish uploading'); return; }
+  const was = (editing?.attachments || []).map(a => a.path);
+  if (await save('comms/' + o.id, o)) {
+    attSaved = true;
+    // files taken off this event are deleted for good once it's saved
+    void removeAtts(was.filter(p => !attCur.some(a => a.path === p)));
+    closeEdit();
+  }
 };
 $('#mDel').onclick = e => { if (editing) void armDel(e.currentTarget as HTMLElement, 'comms/' + editing.id, '#ov'); };
 const setD = (f: CommTextField, v: string): void => { fld('#f_' + f).value = v; };
@@ -1902,6 +1971,7 @@ function renderPop(): void {
       `<label class="pstep${p.k === k ? ' cur' : ''}" style="--c:${kc(k as Kind)}"><input type="checkbox" data-tick="${esc(c.id)}|${k}" ${c.done?.[k as DoneKind] ? 'checked' : ''}><span>${esc(l)}</span><em>${esc(c[f] ? short(c[f]) : c.deadline || '')}</em></label>`).join('');
     body += pRow('🗓', steps ? `<div class="psteps">${steps}</div>` : '');
     body += pRow('✉', c.subject ? `<b>${esc(c.subject)}</b>` : '');
+    body += pRow('📎', (c.attachments || []).map(a => `<button type="button" class="patt" data-patt="${esc(a.path)}" title="Download ${esc(a.name)}">${fileIcon(a)} ${esc(a.name)}</button>`).join(''));
     mail = !!(c.subject || c.body);
     body += pRow('📝', notesHTML(c.notes));
   } else if (p.s === 'b') {
@@ -1965,6 +2035,12 @@ $('#pop').addEventListener('click', async e => {
   if (closest(e, '[data-pe]')) {
     closePop(); hideOv('#dov');
     if (p.s === 'm') openEdit(p.id); else if (p.s === 'b') openBooking(p.id); else openEvent(p.id);
+    return;
+  }
+  const pa = closest(e, '[data-patt]');
+  if (pa) {
+    const a = comms.flatMap(c => c.attachments || []).find(x => x.path === pa.dataset.patt);
+    if (a) void downloadAtt(a);
     return;
   }
   if (closest(e, '[data-pm]')) {

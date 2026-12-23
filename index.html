@@ -236,6 +236,11 @@
   <input type="hidden" id="f_template">
   <label for="f_subject">Subject line</label><input id="f_subject" style="margin-bottom:10px">
   <label for="f_body">Email body</label><textarea id="f_body" rows="12"></textarea>
+  <div class="att" id="att">
+   <div class="att-h"><b>📎 Attachments</b><small>Files to attach when you send it in DSP</small></div>
+   <div class="att-list" id="attList"></div>
+   <label class="att-drop" id="attDrop"><input type="file" id="attIn" multiple><span class="att-plus" aria-hidden="true">＋</span><span><b>Attach files</b><small>Tap to choose, or drop files here · up to 25 MB each</small></span></label>
+  </div>
  </div>
  <div class="sec"><h3>BAND post <button class="small" id="cpP">Copy post</button></h3>
   <textarea id="f_bandPost" rows="5" placeholder="Short, scannable version for BAND"></textarea>

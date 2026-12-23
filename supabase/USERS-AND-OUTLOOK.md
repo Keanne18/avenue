@@ -125,3 +125,12 @@ Do this after Part C.
    - After 30 days, deleted items are gone for good.
 
 Teachers and staff can't see the history. A teacher deleting their own lesson still works, and owners and admins are told about it.
+
+## Part E: file attachments on comms events (1 minute)
+
+1. Go to **SQL Editor → New query**.
+2. Paste everything from `supabase/attachments.sql` and click **Run**. It should say "Success".
+3. Refresh the hub. Open any comms event: under the email body there's **📎 Attachments**. Tap **Attach files** (or drop files on it), then **Save**.
+   - Files are private: only owners, admins and staff can open them. Teachers can't.
+   - Up to 25 MB per file. The whole Supabase free plan holds 1 GB of files.
+   - Tap a file (or ⬇) to download it, then attach it to the email in DSP.

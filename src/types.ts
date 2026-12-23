@@ -31,9 +31,11 @@ export interface Comm {
   /** Colour label id (see Label). */
   label?: string;
   done?: Partial<Record<Kind, boolean>>;
+  /** Files to attach when the email is sent (see attach.ts). */
+  attachments?: { path: string; name: string; size: number; type: string; at: string }[];
 }
 /** Every text field the comms editor reads and writes. */
-export type CommTextField = Exclude<keyof Comm, 'id' | 'done'>;
+export type CommTextField = Exclude<keyof Comm, 'id' | 'done' | 'attachments'>;
 
 export interface Template {
   id: string;
