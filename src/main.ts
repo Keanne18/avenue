@@ -1451,9 +1451,9 @@ initTaskCard($('#tkPop'), {
   get: id => tasks.find(t => t.id === id),
   groups: allGroups,
   groupOf: groupOfTask,
-  save: t => putTasks([t]),
+  save: t => { const before = tasks.find(x => x.id === t.id); return putTasks([t]).then(ok => { if (ok) void notifyTask(before, t); return ok; }); },
   remove: id => { void tkDrop('tasks', [id]); toast('Task deleted'); },
-  people: () => [...new Set(['Sophie', ...teachers.map(t => t.name).filter(Boolean), 'Team'])],
+  people: () => { if (!people.length) void refreshPeople(); return people.filter(p => p.email !== meL()).map(p => p.name).filter(Boolean); },
   toast,
 });
 
@@ -2360,9 +2360,15 @@ $('#uList').addEventListener('keydown', e => {
 });
 /* ---------- @mentions & notifications ---------- */
 function meL(): string { return (me.email || '').toLowerCase(); }
-// Who can be picked: comms and dashboard notes are staff-only (teachers can't see those).
-enableMentions('#e_notes, #b_notes, #f_notes, #noteTxt', el =>
-  people.filter(p => p.email !== meL() && (el.id === 'e_notes' || el.id === 'b_notes' || p.role !== 'teacher')));
+let peopleAsk = 0;
+/** Load the names again (e.g. they weren't ready yet); at most every 5 seconds. */
+async function refreshPeople(): Promise<void> {
+  if (Date.now() - peopleAsk < 5000) return;
+  peopleAsk = Date.now();
+  people = await listPeople();
+}
+// Anyone can @mention anyone who can sign in (except themselves).
+enableMentions('#e_notes, #b_notes, #f_notes, #noteTxt', () => (!people.length && void refreshPeople(), people).filter(p => p.email !== meL()));
 const notesHTML = (t?: string): string => (t ? mentionHTML(t, people, meL()) : '');
 
 /** The saved copy of a record, before it changes (to see what's new). */
@@ -2385,6 +2391,15 @@ function refOf(col: string, id: string, o: Doc): Pick<NewNotif, 'ref' | 'day' | 
     return { ref: `m|${id}|${k?.[0] || ''}`, day: k ? o[k[1]] || '' : '', title: o.title || 'a comms event' };
   }
   return { ref: 'note|' + id, day: '', title: (toolOf(id)?.name || 'Dashboard') + ' notes' };
+}
+/** To-do notes: tell people newly @mentioned in a task. */
+async function notifyTask(before: Task | undefined, t: Task): Promise<void> {
+  if (!people.length || !meL()) return;
+  const was = new Set(mentionedIn(before?.notes || '', people).map(p => p.email));
+  const rows: NewNotif[] = mentionedIn(t.notes || '', people)
+    .filter(p => !was.has(p.email) && p.email !== meL())
+    .map(p => ({ to_email: p.email, from_email: meL(), from_name: me.name || me.email, kind: 'mention', title: t.title || 'a task', body: snippet(t.notes || '', p.name), ref: 'task|' + t.id, day: '' }));
+  if (rows.length) await sendNotifs(rows);
 }
 const lessonWhen = (b: Booking): string => `${short(b.date)} · ${fmtT(b.start)} – ${fmtT(b.end)}${b.studio ? ' · ' + b.studio : ''}`;
 /** After a save or delete: tell people who were newly @mentioned, and teachers whose lessons were booked/changed/cancelled. */
@@ -2482,7 +2497,13 @@ function goToDay(d: string): void {
 function openRef(n: Notif): void {
   const [s, id, k] = n.ref.split('|');
   if (s === 'note') { location.hash = '#tool/' + id; return; }
-  if (!popObj({ s, id })) { toast('That one has been deleted'); return; }
+  if (s === 'task') {
+    if (!tasks.some(t => t.id === id)) { toast(isStaff() ? 'That task has been deleted' : 'That’s on the to-do list, which only the office can open – the note is shown in your bell'); return; }
+    location.hash = '#todo';
+    setTimeout(() => { const row = $$<HTMLElement>('#v-todo [data-tkopen]').find(x => x.dataset.tkopen === id); if (row) openTaskCard(id, row.closest<HTMLElement>('.tk-row') || row); }, 150);
+    return;
+  }
+  if (!popObj({ s, id })) { toast(s === 'm' && !isStaff() ? 'That’s a comms event only the office can open – the note is shown in your bell' : 'That one has been deleted'); return; }
   goToDay(n.day || TODAY);
   setTimeout(() => {
     const el = $$<HTMLElement>('#v-calendar [data-o]').find(x => x.dataset.o === s + '|' + id);

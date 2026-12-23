@@ -189,18 +189,33 @@ function cmd(c: string): void {
   queueNotes();
 }
 let menRange: Range | null = null;
-function openMentions(): void {
+/** Set while a typed "@name" is being completed: the text node and where the "@" starts. */
+let menTyped: { node: Text; at: number } | null = null;
+const menBox = (): HTMLElement => card.querySelector<HTMLElement>('.tc-men')!;
+function openMentions(q = '', typed = false): void {
   const sel = getSelection();
   menRange = sel && sel.rangeCount && ed().contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
-  const box = card.querySelector<HTMLElement>('.tc-men')!;
-  box.innerHTML = D.people().map(p => `<button type="button" data-men="${esc(p)}"><i>${esc(p[0])}</i>${esc(p)}</button>`).join('');
+  if (!typed) menTyped = null;
+  const ql = q.toLowerCase();
+  const list = D.people().filter(p => !ql || p.toLowerCase().startsWith(ql) || p.toLowerCase().split(/\s+/).some(w => w.startsWith(ql)));
+  const box = menBox();
+  if (typed && !list.length) { box.classList.add('hide'); return; }
+  box.innerHTML = '<p>Mention someone</p>' + (list.length ? list.map((p, i) => `<button type="button" data-men="${esc(p)}" class="${typed && !i ? 'on' : ''}"><i>${esc(p[0])}</i>${esc(p)}</button>`).join('')
+    : '<span class="tc-men-none">No one to mention yet</span>');
   box.classList.remove('hide');
 }
 function insertMention(name: string): void {
-  card.querySelector('.tc-men')!.classList.add('hide');
+  menBox().classList.add('hide');
   ed().focus();
   const sel = getSelection()!;
-  if (menRange) { sel.removeAllRanges(); sel.addRange(menRange); }
+  if (menTyped && menRange) {
+    // replace the typed "@na" with the person's tag
+    const r = document.createRange();
+    r.setStart(menTyped.node, menTyped.at);
+    r.setEnd(menRange.endContainer, menRange.endOffset);
+    sel.removeAllRanges(); sel.addRange(r);
+    menTyped = null;
+  } else if (menRange) { sel.removeAllRanges(); sel.addRange(menRange); }
   else { const r = document.createRange(); r.selectNodeContents(ed()); r.collapse(false); sel.removeAllRanges(); sel.addRange(r); }
   document.execCommand('insertHTML', false, `<span class="mention" contenteditable="false">@${esc(name)}</span>&nbsp;`);
   queueNotes();
@@ -266,6 +281,11 @@ export function initTaskCard(el: HTMLElement, deps: CardDeps): void {
     if (!t.classList.contains('tc-ed')) return;
     // "[] " at the start of a line turns it into a checklist
     const sel = getSelection(), n = sel?.anchorNode;
+    // typing "@" starts a mention
+    const before = n && n.nodeType === 3 ? (n.textContent || '').slice(0, sel!.anchorOffset) : '';
+    const m = /(^|[\s\u00a0(])@([\p{L}\p{N}' .-]{0,25})$/u.exec(before);
+    if (m) { menTyped = { node: n as Text, at: before.length - m[2].length - 1 }; openMentions(m[2], true); }
+    else if (menTyped) { menTyped = null; menBox().classList.add('hide'); }
     if (n && n.nodeType === 3 && /^\[\][\s\u00a0]/.test(n.textContent || '') && !(n.parentElement?.closest('ul.chk'))) {
       n.textContent = (n.textContent || '').slice(3);
       const r = document.createRange(); r.setStart(n, 0); r.collapse(true); sel!.removeAllRanges(); sel!.addRange(r);
@@ -278,6 +298,17 @@ export function initTaskCard(el: HTMLElement, deps: CardDeps): void {
     const t = e.target as HTMLElement;
     if (t.classList.contains('tc-title') && e.key === 'Enter') { e.preventDefault(); (t as HTMLTextAreaElement).blur(); }
     if (t.classList.contains('tc-subt') && e.key === 'Enter') { e.preventDefault(); (t as HTMLInputElement).blur(); }
+    const box = menBox();
+    if (menTyped && !box.classList.contains('hide')) {
+      const bs = [...box.querySelectorAll<HTMLElement>('[data-men]')], i = bs.findIndex(b => b.classList.contains('on'));
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const j = (i + (e.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length;
+        bs.forEach((b, k) => b.classList.toggle('on', k === j)); return;
+      }
+      if ((e.key === 'Enter' || e.key === 'Tab') && bs.length) { e.preventDefault(); insertMention(bs[Math.max(0, i)].dataset.men!); return; }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); menTyped = null; box.classList.add('hide'); return; }
+    }
     if (e.key === 'Escape') { e.stopPropagation(); closeTaskCard(); }
   });
   card.addEventListener('focusout', e => {

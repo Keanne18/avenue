@@ -85,6 +85,13 @@ function check(el: HTMLTextAreaElement | HTMLInputElement, people: Person[]): vo
   const before = el.value.slice(0, caret);
   const m = /(^|[\s(])@([\p{L}\p{N}' .-]{0,30})$/u.exec(before);
   if (!m) return close();
+  if (!people.length) { // names not loaded yet (or nobody else can sign in)
+    field = el; found = []; at = -1;
+    menu!.innerHTML = '<p>Mention someone</p><span class="mnone">Loading names… try again in a moment</span>';
+    menu!.classList.remove('hide');
+    const { x, y } = where(el); menu!.style.left = Math.max(8, Math.min(innerWidth - menu!.offsetWidth - 8, x - 12)) + 'px'; menu!.style.top = y + 'px';
+    return;
+  }
   const q = m[2].toLowerCase();
   const list = people.filter(p => p.name && (p.name.toLowerCase().startsWith(q) || (!q.includes(' ') && p.name.toLowerCase().split(/\s+/).some(w => w.startsWith(q)))));
   if (!list.length || (q.endsWith(' ') && q.trim().length && !list.some(p => p.name.toLowerCase().startsWith(q)))) return close();

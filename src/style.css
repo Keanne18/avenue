@@ -1130,3 +1130,21 @@ html:not([data-theme=dark]) .lg-card .wm-white{display:none}html[data-theme=dark
 .mmenu small{font:500 11.5px var(--hd);color:var(--mut)}
 .mtag{font-family:var(--hd);font-weight:600;color:var(--rose);background:var(--pale);padding:0 6px;border-radius:999px;white-space:nowrap}
 .mtag.me{color:#fff;background:var(--hot)}
+
+.mmenu .mnone,.tc-men-none{display:block;padding:6px 8px 8px;font-size:12.5px;color:var(--mut)}
+.tc-men p{margin:2px 6px 4px;font:700 10.5px var(--hd);letter-spacing:.09em;text-transform:uppercase;color:var(--mut)}
+.tc-men button.on{background:var(--pale)}
+
+/* header right side: give the buttons room to breathe */
+header .sync{margin-right:6px}
+header .themeb,header .ntf,header .acct{margin-left:8px}
+@media(max-width:560px){header .themeb,header .ntf,header .acct{margin-left:2px}}
+header nav{min-width:0}
+@media(max-width:560px){header .themeb{width:40px;padding:0;gap:0;justify-content:center;font-size:0}header .themeb .ic{width:19px;height:19px}}
+/* lift the header buttons off the bottom line (the tabs sit on it, the buttons float above it) */
+header .themeb,header .ntf,header .acct{margin-bottom:9px}
+header .sync{margin-bottom:9px}
+.themeb,.ntf-btn,.acct-btn{min-height:38px;height:38px}
+.ntf-btn,.acct-btn{width:38px}
+/* touch screens (phones, iPads): bigger tap targets for the little buttons */
+@media (pointer:coarse){.ntf-x{width:34px;height:34px;opacity:.6}.upen{width:32px;height:32px}.mmenu button{padding:10px 8px}.umore{min-height:38px}}
