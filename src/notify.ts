@@ -3,7 +3,7 @@
    If that table isn't set up yet, everything here quietly does nothing, so the rest of the hub still works. */
 import { supabase } from './supabase';
 
-export type NKind = 'mention' | 'lesson_new' | 'lesson_changed' | 'lesson_cancelled';
+export type NKind = 'mention' | 'lesson_new' | 'lesson_changed' | 'lesson_cancelled' | 'deleted';
 export interface Notif {
   id: string; to_email: string; from_email: string; from_name: string; kind: NKind;
   title: string; body: string; ref: string; day: string; read: boolean; created_at: string;

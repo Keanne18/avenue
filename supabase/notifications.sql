@@ -24,7 +24,7 @@ create table if not exists public.notifications (
   to_email   text not null,
   from_email text not null default lower(coalesce(auth.jwt() ->> 'email', '')),
   from_name  text not null default '',
-  kind       text not null check (kind in ('mention', 'lesson_new', 'lesson_changed', 'lesson_cancelled')),
+  kind       text not null check (kind in ('mention', 'lesson_new', 'lesson_changed', 'lesson_cancelled', 'deleted')),
   title      text not null default '',
   body       text not null default '',
   ref        text not null default '',   -- what to open, e.g. 'b|B123' (booking), 'e|E1' (event), 'm|COM-90|ev', 'note|band'

@@ -80,7 +80,7 @@ export const TOOLS: Tool[] = [
     id: 'band', name: 'BAND', sub: 'Studio groups', url: 'https://www.band.us/', icon: 'chat', color: '#D77BA9',
     about: 'Post updates, reminders and photos to the studio BAND groups.',
     feed: { title: 'BAND posts coming up', kinds: ['band'], empty: 'No BAND posts due in the next 3 weeks.' },
-    links: [['Calendar', '#calendar'], ['Templates', '#templates']],
+    links: [['Calendar', '#calendar']],
     tips: [
       'Keep BAND posts short and scannable – the full detail goes in the DSP email.',
       'Post only to the groups it is for: Preschool / Recreational, Performance Teams or All Studio Groups.',
@@ -91,7 +91,7 @@ export const TOOLS: Tool[] = [
     id: 'outlook', name: 'Outlook', sub: 'Sophie inbox', url: 'https://outlook.cloud.microsoft/mail/', icon: 'mail', color: '#1A9FDB',
     about: 'Check Sophie’s inbox and reply to studio emails.',
     feed: { title: 'Emails to draft & send', kinds: ['prep', 'send'], empty: 'No emails due in the next 3 weeks.' },
-    links: [['Email templates', '#templates'], ['All comms', '#register']],
+    links: [['All comms', '#register']],
     tips: ['Flag anything that needs Sophie’s answer, and add it to the calendar as a follow-up.'],
   },
   {
@@ -141,7 +141,7 @@ export const TOOLS: Tool[] = [
     id: 'dsp', name: 'Dance Studio Pro', sub: 'Classes & family emails', url: 'https://app.gostudiopro.com/apps/classes.php', icon: 'music', color: '#C86A9B',
     about: 'Manage classes and enrolments, and send family emails.',
     feed: { title: 'DSP emails to send', kinds: ['send'], empty: 'No DSP emails due in the next 3 weeks.' },
-    links: [['Email templates', '#templates'], ['Sophie’s comms rules', '#info']],
+    links: [['Sophie’s comms rules', '#info']],
     tips: ['Double-check every day/date pairing before you send.', 'Send only to the groups it is for.'],
   },
   {

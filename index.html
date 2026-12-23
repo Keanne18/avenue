@@ -169,9 +169,14 @@
 </section>
 
 <section id="v-templates" class="hide">
- <div class="bar"><h2>Email & BAND templates</h2></div>
- <p class="note">Starter drafts – edit the wording to match Sophie's past DSP emails, then Save. Text in {curly brackets} is what you swap out.</p>
- <div class="cols" id="tpls"></div>
+ <div class="bar"><h2>Email templates</h2><input id="tq" type="search" placeholder="Search templates…" aria-label="Search templates" style="max-width:280px"><button class="pri" id="tNew">+ New template</button></div>
+ <div class="thelp"><b>How these work</b><ol>
+  <li>Each template is ready-made wording for one kind of email (and its BAND post).</li>
+  <li>Tap a template, then <b>Copy email</b> or <b>Copy post</b>, and paste it into your event, DSP or BAND.</li>
+  <li>Swap out anything in <span class="tbr">{curly brackets}</span>, like dates or class names.</li>
+ </ol></div>
+ <div class="tfil" id="tfil"></div>
+ <div class="tgrid" id="tpls"></div>
 </section>
 
 <section id="v-links" class="hide">
@@ -192,39 +197,8 @@
 </section>
 
 <section id="v-info" class="hide">
- <div class="bar"><h2>Studio info</h2></div>
- <div class="cols">
-  <div class="card"><h3>The Avenue Performance Studio</h3><div class="kv">
-   <b>Loftus</b><span>131 Loftus Ave, Loftus NSW 2232</span>
-   <b>Yarrawarrah</b><span>Cnr Old Bush Road & Laurina Avenue, Yarrawarrah NSW 2233</span>
-   <b>Phone</b><span>0485 013 723</span>
-   <b>Classes</b><span>Ballet, Jazz, Tap, Hip Hop, Acro, Theatre. Preschool: Ready Set Dance, Ballet, Move, Acro, Grownup and Me. Performance & extension teams, adults, privates, holiday workshops.</span>
-   <b>Client</b><span>Sophie Stewart</span>
-  </div></div>
-  <div class="card"><h3>Sophie's comms rules</h3><ol class="rules">
-   <li><b>Events:</b> at least 2 weeks' notice, plus a reminder 3–5 days before.</li>
-   <li><b>Payments:</b> at least 4 weeks' notice before any tuition, levy or costume deadline.</li>
-   <li><b>Target it:</b> send only to the groups it's for (Preschool, Recreational, Performance Teams, School Pick-Up).</li>
-   <li><b>Check dates:</b> double-check every day/date pairing before sending in DSP.</li>
-  </ol></div>
-  <div class="card"><h3>2027 key dates</h3><div class="kv">
-   <b>11 Jan</b><span>Preschool / Ready Set classes resume</span>
-   <b>18 Jan</b><span>Regular classes commence</span>
-   <b>4 Feb</b><span>Performance Team Zoom, 7:00 PM</span>
-   <b>16–21 Feb</b><span>Bring a Friend Week</span>
-   <b>21 Feb</b><span>Kid Crew auditions</span>
-   <b>7 Mar</b><span>Green & Gold Disco</span>
-   <b>29–30 May</b><span>EBSDN West HQ</span>
-   <b>24 Jul</b><span>EBSDN Engadine</span>
-   <b>11 Sep</b><span>Live Dream Dance</span>
-   <b>16–17 Oct</b><span>EBSDN Berkley</span>
-   <b>12 Dec</b><span>End-of-Year Concert "Land Down Under", Inaburra PAC, Bangor</span>
-  </div></div>
-  <div class="card"><h3>School Pick-Up terms ($9)</h3><div class="kv">
-   <b>Term 1</b><span>1 Feb – 9 Apr</span><b>Term 2</b><span>27 Apr – 2 Jul</span><b>Term 3</b><span>20 Jul – 24 Sep</span><b>Term 4</b><span>12 Oct – 17 Dec</span>
-  </div></div>
-  <div class="card"><h3>NSW public holidays 2027</h3><div class="kv" id="hols"></div></div>
- </div>
+ <div class="bar"><h2>Studio info</h2><p class="note r-owner">Tap ✏️ on a card to change it.</p></div>
+ <div class="cols" id="infoCols"></div>
 </section>
 </main>
 
@@ -259,7 +233,7 @@
   <p class="note" style="margin:8px 0 0">2-week rule: draft 16 days before, send + BAND 14 days before, follow-up 4 days before. 4-week rule counts back from the due date.</p>
  </div>
  <div class="sec"><h3>Email <button class="small" id="cpS">Copy subject</button><button class="small" id="cpB">Copy email</button></h3>
-  <div class="fg" style="margin-bottom:10px"><div><label for="f_template">Template</label><select id="f_template"></select></div><div style="align-self:end"><button class="small" id="useT">Fill from template</button></div></div>
+  <input type="hidden" id="f_template">
   <label for="f_subject">Subject line</label><input id="f_subject" style="margin-bottom:10px">
   <label for="f_body">Email body</label><textarea id="f_body" rows="12"></textarea>
  </div>
@@ -362,6 +336,33 @@
  <div id="iGroupBox" class="hide" style="margin:6px 0 4px"><label for="iGroup">Tasks without a group go into</label><select id="iGroup"></select></div>
  <div class="ipv" id="iPrev"></div>
  <div class="acts"><button class="pri" id="iGo">Add tasks</button><button data-close>Cancel</button></div>
+</div></div>
+
+<div class="ov c wide hide" id="tplov"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="tplTitle">
+ <div class="sh"><h2 id="tplTitle">Email template</h2><button class="pri" id="tplSave">Save</button><button data-close aria-label="Close">✕</button></div>
+ <div class="sec"><h3>About this template</h3>
+  <label for="tp_name">Name</label><input id="tp_name" placeholder="e.g. Costume Payment Reminder">
+  <div class="fg">
+   <div><label for="tp_aud">Who it’s for</label><input id="tp_aud" list="audl" placeholder="e.g. All Enrolled Families"></div>
+   <div><label for="tp_ch">Send by</label><input id="tp_ch" list="chl" placeholder="e.g. DSP Email + BAND"></div>
+  </div>
+  <label for="tp_lead">When to send</label><input id="tp_lead" placeholder="e.g. At least 2 weeks before the event">
+  <label for="tp_chk">What to include</label><textarea id="tp_chk" rows="3" placeholder="A reminder of what this email must mention"></textarea>
+ </div>
+ <div class="sec"><h3>Email <button class="small" id="tpCS">Copy subject</button><button class="small" id="tpCB">Copy email</button></h3>
+  <label for="tp_subj">Subject line</label><input id="tp_subj" style="margin-bottom:10px" placeholder="e.g. {Event} is coming up!">
+  <label for="tp_body">Email body</label><textarea id="tp_body" rows="12" placeholder="Dear families, …  Put anything that changes each time in {curly brackets}."></textarea>
+ </div>
+ <div class="sec"><h3>BAND post <button class="small" id="tpCP">Copy post</button></h3>
+  <textarea id="tp_band" rows="5" placeholder="Short, scannable version for BAND"></textarea>
+ </div>
+ <button id="tplDel" class="small" style="background:transparent;color:#c8506b">Delete this template</button>
+</div></div>
+
+<div class="ov c hide" id="delov"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="delTitle">
+ <div class="sh"><h2 id="delTitle">Recently deleted</h2><button data-close aria-label="Close">✕</button></div>
+ <p class="note" style="margin-top:0">Anything deleted from the calendar stays here for 30 days. Tap <b>Restore</b> and it goes straight back on the calendar.</p>
+ <div id="delList"></div>
 </div></div>
 
 <div id="toast" class="hide"></div>

@@ -7,11 +7,11 @@ export const TODAY = ymd(new Date());
 export const H0 = 0, H1 = 24, PX = 48, STUDIO_CLOSE = 22;
 
 export const HOL: [string, string][] = [
-  ['2026-12-25', 'Christmas Day'], ['2026-12-26', 'Boxing Day'], ['2027-01-01', "New Year's Day"],
-  ['2027-01-26', 'Australia Day'], ['2027-03-26', 'Good Friday'], ['2027-03-27', 'Easter Saturday'],
-  ['2027-03-28', 'Easter Sunday'], ['2027-03-29', 'Easter Monday'], ['2027-04-25', 'Anzac Day'],
-  ['2027-04-26', 'Additional Day (Anzac)'], ['2027-06-14', "King's Birthday"], ['2027-08-02', 'Bank Holiday'],
-  ['2027-10-04', 'Labour Day'], ['2027-12-25', 'Christmas Day'], ['2027-12-26', 'Boxing Day'],
+  ['2026-12-25', 'Christmas Day'], ['2026-12-26', 'Boxing Day'],
+  ['2027-01-01', "New Year's Day"], ['2027-01-26', 'Australia Day'], ['2027-03-26', 'Good Friday'], ['2027-03-27', 'Easter Saturday'],
+  ['2027-03-28', 'Easter Sunday'], ['2027-03-29', 'Easter Monday'], ['2027-04-25', 'Anzac Day'], ['2027-04-26', 'Additional Day (Anzac)'],
+  ['2027-06-14', "King's Birthday"], ['2027-08-02', 'Bank Holiday'], ['2027-10-04', 'Labour Day'], ['2027-12-25', 'Christmas Day'],
+  ['2027-12-26', 'Boxing Day'], ['2027-12-27', 'Additional Day (Christmas)'], ['2027-12-28', 'Additional Day (Boxing Day)'],
 ];
 export const holMap: Record<string, string> = Object.fromEntries(HOL);
 

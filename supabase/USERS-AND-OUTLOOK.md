@@ -111,3 +111,17 @@ Draft, send and BAND task dates stay in the hub only, so Outlook doesn't get clu
    - **Reminders:** teachers see "You have 2 private lessons today" in the bell, plus a little pop-up once a day.
 
 Each person only ever sees their own notifications. Old ones tidy themselves away after 30 days.
+
+## Part D: "Recently deleted" and restore (2 minutes)
+
+Do this after Part C.
+
+1. Go to **SQL Editor → New query**.
+2. Paste everything from `supabase/deleted-history.sql` and click **Run**. It should say "Success".
+3. Refresh the hub. From now on:
+   - Whenever anyone deletes something from the calendar (a comms event, private lesson, studio hire or event), a copy is kept for 30 days.
+   - Owners and admins get a notification in the bell saying who deleted what.
+   - Owners and admins can open the bell and tap **🗑 Recently deleted** to see everything deleted in the last 30 days. Tap **Restore** and it goes straight back on the calendar.
+   - After 30 days, deleted items are gone for good.
+
+Teachers and staff can't see the history. A teacher deleting their own lesson still works, and owners and admins are told about it.

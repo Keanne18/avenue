@@ -1148,3 +1148,152 @@ header .sync{margin-bottom:9px}
 .ntf-btn,.acct-btn{width:38px}
 /* touch screens (phones, iPads): bigger tap targets for the little buttons */
 @media (pointer:coarse){.ntf-x{width:34px;height:34px;opacity:.6}.upen{width:32px;height:32px}.mmenu button{padding:10px 8px}.umore{min-height:38px}}
+
+/* ---------- holiday scenes in the calendar ---------- */
+.day,.fc-d{position:relative}
+.day > :not(.hs),.fc-d > :not(.hs){position:relative;z-index:1}
+.hs{position:absolute;right:4px;bottom:3px;width:min(88px,64%);aspect-ratio:80/56;pointer-events:none;z-index:0;contain:layout paint}
+.hs svg{display:block;width:100%;height:100%;overflow:visible}
+.fc-d .hs{width:min(50px,62%);right:2px;bottom:2px}
+@media(max-width:700px){.day .hs{width:min(44px,86%);right:1px;bottom:1px}}
+.hs-wave,.hs-hop,.hs-ear,.hs-ball,.hs-coin,.hs-twk,.hs-steam,.hs-z,.hs-pulse,.hs-shadow,.hs-shadow2,.hs-legs{transform-box:fill-box}
+/* Christmas */
+.hs-fly{animation:hsFly 3.2s ease-in-out infinite}
+@keyframes hsFly{0%,100%{transform:translate(-3px,1px)}50%{transform:translate(3px,-3px)}}
+.hs-wave{transform-origin:0% 100%;animation:hsWave .8s ease-in-out infinite alternate}
+@keyframes hsWave{from{transform:rotate(-22deg)}to{transform:rotate(14deg)}}
+.hs-legs{transform-origin:50% 0%;animation:hsLegs .6s ease-in-out infinite alternate}
+@keyframes hsLegs{from{transform:skewX(-14deg)}to{transform:skewX(14deg)}}
+.hs-snow{animation:hsSnow 3.6s linear infinite;animation-delay:var(--d);opacity:0}
+@keyframes hsSnow{0%{transform:translate(0,0);opacity:0}15%{opacity:.95}100%{transform:translate(-4px,48px);opacity:0}}
+.day.hol .hs-xmas .hs-snow{fill:#F2C4DC}
+/* New Year */
+.hs-burst{opacity:0;animation:hsBurst 2.4s ease-out infinite;animation-delay:var(--d)}
+@keyframes hsBurst{0%{opacity:0;transform:scale(.2)}20%{opacity:1}45%{opacity:1;transform:scale(1)}70%,100%{opacity:0;transform:scale(1.18)}}
+.hs-twk{transform-origin:center;animation:hsTwk 1.8s ease-in-out infinite}
+.hs-twk.b{animation-delay:.6s}.hs-twk.c{animation-delay:1.2s}
+@keyframes hsTwk{0%,100%{transform:scale(.55);opacity:.4}50%{transform:scale(1.1);opacity:1}}
+/* Australia Day */
+.hs-rays{animation:hsSpin 14s linear infinite}
+@keyframes hsSpin{to{transform:rotate(360deg)}}
+.hs-ball{animation:hsBounce 1.1s ease-in-out infinite}
+@keyframes hsBounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px) rotate(160deg)}}
+.hs-shadow{transform-origin:center;animation:hsShadow 1.1s ease-in-out infinite}
+@keyframes hsShadow{0%,100%{transform:scale(1)}50%{transform:scale(.55);opacity:.06}}
+/* Good Friday */
+.hs-steam{opacity:0;animation:hsSteam 2.8s ease-in-out infinite}.hs-steam.b{animation-delay:1.4s}
+@keyframes hsSteam{0%{opacity:0;transform:translateY(5px)}40%{opacity:.85}100%{opacity:0;transform:translateY(-6px)}}
+/* Easter */
+.hs-hop{transform-origin:50% 100%;animation:hsHop 1.3s ease-in-out infinite}
+@keyframes hsHop{0%,100%{transform:translateY(0) scale(1.06,.94)}18%{transform:translateY(0) scale(1)}45%{transform:translateY(-10px) scale(.96,1.04)}72%{transform:translateY(0) scale(1.04,.96)}}
+.hs-ear{transform-origin:50% 100%;animation:hsEar 1.3s ease-in-out infinite}
+@keyframes hsEar{0%,100%{transform:rotate(-12deg)}45%{transform:rotate(6deg)}}
+.hs-shadow2{transform-origin:center;animation:hsShadow 1.3s ease-in-out infinite}
+.hs-egg{animation:hsWob 1.6s ease-in-out infinite;animation-delay:var(--d)}
+@keyframes hsWob{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}
+/* Anzac Day: calm */
+.hs-sway{animation:hsSway 6s ease-in-out infinite}
+@keyframes hsSway{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+/* King's Birthday */
+.hs-tilt{animation:hsSway 3.2s ease-in-out infinite}
+/* Bank Holiday */
+.hs-coin{opacity:0;animation:hsCoin 2.4s ease-in infinite}
+@keyframes hsCoin{0%{opacity:0;transform:translateY(-4px)}15%{opacity:1}55%{opacity:1;transform:translateY(17px)}62%,100%{opacity:0;transform:translateY(19px)}}
+/* Labour Day */
+.hs-pulse{transform-origin:center;animation:hsPulse 3s ease-in-out infinite}
+@keyframes hsPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.14)}}
+.hs-z{opacity:0;animation:hsZ 2.6s ease-out infinite}.hs-z.b{animation-delay:1.3s}
+@keyframes hsZ{0%{opacity:0;transform:translate(0,0)}30%{opacity:1}100%{opacity:0;transform:translate(5px,-9px)}}
+
+/* ---------- birthday greeting in the pop-up ---------- */
+.pbday{display:flex;align-items:center;gap:12px;margin:2px 0 12px;padding:12px 14px;border-radius:16px;background:linear-gradient(135deg,color-mix(in srgb,var(--hot) 14%,var(--card)),color-mix(in srgb,#FFC861 24%,var(--card)));border:1px solid color-mix(in srgb,var(--hot) 22%,var(--line));animation:bdayIn .5s cubic-bezier(.3,1.5,.6,1)}
+.pbday b{display:block;font:700 16px/1.25 var(--hd);color:var(--ink)}
+.pbday small{display:block;margin-top:3px;font-size:12.5px;color:var(--mut)}
+.pcake{width:54px;height:54px;flex:none;animation:cakeBob 2.4s ease-in-out infinite}
+.pflame{transform-box:fill-box;transform-origin:50% 100%;animation:flame .5s ease-in-out infinite alternate}
+@keyframes flame{from{transform:scale(.85,1) rotate(-5deg);opacity:.85}to{transform:scale(1.08,1.12) rotate(5deg);opacity:1}}
+@keyframes cakeBob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-2px) rotate(2deg)}}
+@keyframes bdayIn{from{transform:scale(.85);opacity:0}to{transform:none;opacity:1}}
+.pconf{position:absolute;inset:0;pointer-events:none;overflow:hidden;border-radius:inherit;z-index:5}
+.pconf i{position:absolute;top:-12px;width:7px;height:11px;border-radius:2px;opacity:0;animation:confFall 2.2s cubic-bezier(.25,.6,.4,1) forwards}
+.pconf i.o{width:8px;height:8px;border-radius:50%}
+@keyframes confFall{0%{opacity:1;transform:translate(0,0) rotate(0)}80%{opacity:1}100%{opacity:0;transform:translate(var(--x),260px) rotate(var(--r))}}
+
+/* Boxing Day: yacht race, cricket, sales */
+.hs-boat,.hs-ball2,.hs-bat{transform-box:fill-box}
+.hs-boat{transform-origin:50% 100%;animation:hsBoat 2.6s ease-in-out infinite}
+@keyframes hsBoat{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-2px) rotate(4deg)}}
+.hs-waves{animation:hsWaves 2.4s linear infinite}
+@keyframes hsWaves{to{transform:translateX(20px)}}
+.hs-ball2{animation:hsBall2 2.2s ease-in-out infinite}
+@keyframes hsBall2{0%{transform:translate(18px,4px);opacity:0}10%{opacity:1}50%{transform:translate(-8px,-6px)}90%{opacity:1}100%{transform:translate(-30px,6px);opacity:0}}
+.hs-bat{transform-origin:20% 90%;animation:hsBat 2.2s ease-in-out infinite}
+@keyframes hsBat{0%,8%,100%{transform:rotate(0)}4%{transform:rotate(-30deg)}}
+.hs-tag{animation:hsTag 1.6s ease-in-out infinite}
+@keyframes hsTag{0%,100%{transform:rotate(-10deg)}50%{transform:rotate(12deg)}}
+
+/* ---------- Studio info: owners can edit the cards ---------- */
+.ihead{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.ihead h3{margin-top:0}
+.ied{flex:none;width:32px;height:32px;min-height:0;padding:0;border-radius:10px;display:grid;place-items:center;background:none;color:var(--mut);box-shadow:none;margin:-4px -6px 0 0}
+.ied .ic{width:16px;height:16px}
+.ied:hover,.ied:focus-visible{color:var(--rose);background:var(--pale)}
+.iedit{display:grid;gap:10px;border-color:color-mix(in srgb,var(--rose) 40%,var(--line));box-shadow:0 0 0 3px color-mix(in srgb,var(--rose) 12%,transparent)}
+.ititle{font:700 16px var(--hd)}
+.ikind{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut)}
+.ikind select{flex:1}
+.irows{display:grid;gap:8px}
+.irow{display:grid;grid-template-columns:minmax(90px,.8fr) 2fr 34px;gap:6px;align-items:center}
+.irow.one{grid-template-columns:1fr 34px}
+.irow.ihol{grid-template-columns:138px 1fr 34px}
+.irow input,.irow textarea{min-width:0;font-size:14px}
+.irow textarea{resize:vertical;min-height:44px}
+.idel{width:34px;height:34px;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;background:none;color:var(--mut);box-shadow:none}
+.idel svg{width:15px;height:15px}
+.idel:hover{background:color-mix(in srgb,#C8506B 12%,var(--card));color:#C8506B}
+.iadd{justify-self:start;min-height:36px;padding:0 14px;border-radius:999px;background:var(--pale);color:var(--rose);font:600 13px var(--hd);box-shadow:none}
+.iacts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.idelcard{margin-left:auto;background:none;color:#C8506B;box-shadow:none;font-size:13px}
+.iaddcard{min-height:90px;border:2px dashed var(--line);background:none;color:var(--mut);font:600 15px var(--hd);box-shadow:none;cursor:pointer}
+.iaddcard:hover{border-color:var(--rose);color:var(--rose)}
+@media(max-width:560px){.irow,.irow.ihol{grid-template-columns:1fr 34px}.irow:not(.one){padding-bottom:8px;border-bottom:1px dashed var(--line)}.irow [data-a]{font-weight:600}.irow [data-a]{grid-column:1}.irow [data-b]{grid-column:1}.irow .idel{grid-column:2;grid-row:1}}
+
+/* ---------- Email templates page ---------- */
+.thelp{background:var(--pale);border:1px solid color-mix(in srgb,var(--rose) 22%,var(--line));border-radius:16px;padding:12px 16px;margin:0 0 14px;font-size:14px}
+.thelp ol{margin:6px 0 0;padding-left:20px}.thelp li{margin:3px 0}
+.tbr{font-family:ui-monospace,Consolas,monospace;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:0 5px;font-size:13px}
+.tfil{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.tfil button{min-height:34px;padding:0 13px;border-radius:999px;background:var(--card);border:1px solid var(--line);color:inherit;font:600 13px var(--hd);box-shadow:none}
+.tfil button small{color:var(--mut);font-weight:500;margin-left:2px}
+.tfil button.on{background:var(--rose);border-color:var(--rose);color:#fff}.tfil button.on small{color:#fff;opacity:.85}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}
+.tcard{position:relative;display:flex;flex-direction:column;gap:5px;text-align:left;font:inherit;color:inherit;cursor:pointer;padding:16px 16px 14px 60px;min-height:0;transition:transform .12s,box-shadow .12s,border-color .12s}
+.tcard:hover,.tcard:focus-visible{transform:translateY(-2px);border-color:color-mix(in srgb,var(--rose) 45%,var(--line));box-shadow:0 10px 24px -14px rgba(12,12,14,.35)}
+.tno{position:absolute;left:14px;top:14px;width:34px;height:34px;border-radius:12px;display:grid;place-items:center;background:var(--pale);color:var(--rose);font:700 15px var(--hd)}
+.tname{font:700 16px/1.25 var(--hd);margin-bottom:2px}
+.tline{font-size:13px;color:var(--mut)}
+.tprev{font-size:13px;line-height:1.4;margin-top:4px;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--line) 35%,transparent)}
+.tprev>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tprev i{color:var(--mut)}
+.tfoot{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}
+.tst{font:600 12px var(--hd);padding:3px 9px;border-radius:999px;background:color-mix(in srgb,#E39B3B 18%,var(--card));color:#B5701A}
+.tst.ok{background:color-mix(in srgb,#3E9A8F 16%,var(--card));color:#2E7D73}
+.tused{font-size:12px;color:var(--mut)}
+.tpick{font-size:13px;color:var(--mut);margin:-4px 0 12px}
+.linkb{background:none;border:0;box-shadow:none;padding:0;min-height:0;color:var(--rose);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+#tplov .sec label{display:block;margin-top:8px}
+@media(prefers-color-scheme:dark){.tst{color:#F0B464}.tst.ok{color:#6FCFC2}}
+@media(max-width:560px){#v-templates .bar input{max-width:none!important;order:3;flex-basis:100%}}
+
+/* ---------- Recently deleted ---------- */
+#delList{display:grid;gap:8px}
+.dl-i{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.dl-i.focus{border-color:var(--rose);box-shadow:0 0 0 3px color-mix(in srgb,var(--rose) 14%,transparent)}
+.dl-bar{flex:none;width:5px;align-self:stretch;border-radius:4px;background:var(--c)}
+.dl-t{flex:1;min-width:0;display:grid;gap:2px}
+.dl-t b{font:600 15px var(--hd);overflow-wrap:anywhere}
+.dl-t small{font-size:12.5px;color:var(--mut)}
+.dl-soon{color:#C8506B;font-weight:600}
+.dl-i .pri{flex:none;min-height:38px;padding:0 16px}
+.ntf-f{display:flex;gap:8px;justify-content:space-between}
+@media(max-width:560px){.dl-i{flex-wrap:wrap}.dl-i .pri{width:100%}}

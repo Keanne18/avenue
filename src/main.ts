@@ -16,6 +16,8 @@ import { listPeople, listNotifs, sendNotifs, markRead, clearNotifs, pruneNotifs,
 import { enableMentions, mentionedIn, mentionHTML, snippet } from './mention';
 import { signIn, signOut, changePassword, listMembers, updateMember, callFn, ROLE_INFO, type Member, type Role } from './auth';
 import { initSophie } from './sophie';
+import { holScene } from './holidays';
+import { keepDeleted, listDeleted, dropDeleted, pruneDeleted, KEEP_DAYS, type Deleted } from './trash';
 import { initPickers } from './pickers';
 import { initVault, showVault, leaveVault, VAULT_QUIPS } from './vault';
 import { type Task, type LogRange, urgency, heat, initTaskCard, openTaskCard, refreshTaskCard, doneLogHTML } from './taskx';
@@ -344,7 +346,7 @@ function renderMonth(by: Record<string, CalItem[]>): void {
     const list = (by[s] || []).filter(x => x.src !== 'h')
       .sort((a, b) => (a.allDay ? 0 : 1) - (b.allDay ? 0 : 1) || toMin(a.start) - toMin(b.start));
     const hol = shown('hol') && holMap[s];
-    h += `<div class="day ${dt.getMonth() !== m - 1 ? 'out' : ''} ${s === TODAY ? 'today' : ''} ${hol ? 'hol' : ''} ${s === cur && phone() ? 'sel' : ''}" data-d="${s}" data-drop><div class="n"><b>${dt.getDate()}</b></div>${hol ? `<div class="hl">${esc(hol)}</div>` : ''}${list.slice(0, 4).map(chip).join('')}${list.length > 4 ? `<span class="more">+${list.length - 4} more</span>` : ''}</div>`;
+    h += `<div class="day ${dt.getMonth() !== m - 1 ? 'out' : ''} ${s === TODAY ? 'today' : ''} ${hol ? 'hol' : ''} ${s === cur && phone() ? 'sel' : ''}" data-d="${s}" data-drop><div class="n"><b>${dt.getDate()}</b></div>${hol ? `<div class="hl">${esc(hol)}</div>` : ''}${list.slice(0, 4).map(chip).join('')}${list.length > 4 ? `<span class="more">+${list.length - 4} more</span>` : ''}${hol ? holScene(hol) : ''}</div>`;
   }
   $('#calv').innerHTML = `<div class="grid">${h}</div>${phone() ? agendaHTML(by) : ''}`;
 }
@@ -989,9 +991,11 @@ async function armDel(b: HTMLElement, path: string, ov: string): Promise<void> {
   if (!db) return;
   const before = docNow(path);
   try {
+    const kept = await keepBeforeDelete(path, before);
     await db.doc(path).delete();
     void notifyAfter(path, before, null);
-    toast('Deleted');
+    void notifyDeleted(path, before, kept);
+    toast(isAdmin() ? 'Deleted – you can restore it from the bell for 30 days' : 'Deleted');
     hideOv(ov);
     form = null;
     editing = null;
@@ -1144,29 +1148,91 @@ addEventListener('claude:export', e => {
 });
 
 /* ---------- templates ---------- */
+/** "TPL-07" -> 7. The code is only used inside the app; people see the name. */
+const tplNo = (id: string): number => Number(/(\d+)$/.exec(id)?.[1] || 0);
+/** The first "Audience: …" line of the checklist, and the rest. */
+function tplParts(t: Template): { aud: string; incl: string } {
+  const lines = (t.checklist || '').split('\n');
+  const i = lines.findIndex(l => /^\s*audience\s*:/i.test(l));
+  const aud = i >= 0 ? lines[i].replace(/^\s*audience\s*:\s*/i, '').trim() : '';
+  return { aud, incl: lines.filter((_, j) => j !== i).join('\n').trim() };
+}
+const tplReady = (t: Template): boolean => !!(t.body || '').trim();
+/** Short type name for the filter chips, from the template's name. */
+function tplGroup(t: Template): string {
+  const n = t.name.toLowerCase();
+  if (/payment|levy|fee|tuition|invoice/.test(n)) return 'Payments';
+  if (/competition|performance|rehearsal|concert|audition|team/.test(n)) return 'Performances';
+  if (/holiday|closure|welcome|term|start/.test(n)) return 'Term & closures';
+  return 'Events & other';
+}
+let tplQ = '', tplF = '', tplEdit: Template | null = null, tplArm = false;
 function renderTpls(): void {
-  $('#tpls').innerHTML = tpls.length ? tpls.map(t => `<div class="card tpl" data-t="${esc(t.id)}"><h3>${esc(t.name)}</h3><div class="meta">${esc(t.id)} · ${esc(t.channel)} · ${esc(t.lead)}</div><div class="meta">Checklist: ${esc(t.checklist)}</div>
- <label>Subject line</label><input data-f="subject" value="${esc(t.subject)}">
- <label>Body</label><textarea data-f="body">${esc(t.body)}</textarea>
- <label>BAND post</label><textarea data-f="bandPost" class="band" placeholder="Short version for the BAND group…">${esc(t.bandPost || '')}</textarea>
- <div class="acts"><button class="pri small" data-save>Save</button><button class="small" data-cs title="Copy subject line">Copy subject</button><button class="small" data-cb title="Copy body">Copy body</button><button class="small" data-cp title="Copy BAND post">Copy BAND post</button></div></div>`).join('')
-    : '<p class="note">Templates will appear here once saved data loads.</p>';
-  $('#f_template').innerHTML = '<option value="">— none —</option>' + tpls.map(t => `<option value="${esc(t.id)}">${esc(t.id)} · ${esc(t.name)}</option>`).join('');
-  if (editing) fld('#f_template').value = editing.template || '';
+  const groups = [...new Set(tpls.map(tplGroup))].sort();
+  $('#tfil').innerHTML = tpls.length ? [['', 'All'], ...groups.map(g => [g, g])].map(([k, n]) =>
+    `<button type="button" data-tf="${esc(k)}" class="${tplF === k ? 'on' : ''}">${esc(n)} <small>${k ? tpls.filter(t => tplGroup(t) === k).length : tpls.length}</small></button>`).join('')
+    + `<button type="button" data-tf="!ready" class="${tplF === '!ready' ? 'on' : ''}">Needs wording <small>${tpls.filter(t => !tplReady(t)).length}</small></button>` : '';
+  const q = tplQ.trim().toLowerCase();
+  const list = tpls.filter(t => (!tplF || (tplF === '!ready' ? !tplReady(t) : tplGroup(t) === tplF))
+    && (!q || [t.name, t.subject, t.body, t.checklist, t.channel].join(' ').toLowerCase().includes(q)));
+  $('#tpls').innerHTML = !tpls.length ? '<p class="note">Templates will appear here once saved data loads.</p>'
+    : !list.length ? '<p class="note">No templates match. Try another word, or tap <b>+ New template</b>.</p>'
+    : list.map(t => {
+      const { aud } = tplParts(t);
+      return `<button type="button" class="card tcard" data-t="${esc(t.id)}">
+   <span class="tno" aria-hidden="true">${tplNo(t.id) || '•'}</span>
+   <b class="tname">${esc(t.name)}</b>
+   ${t.lead ? `<span class="tline">🗓️ ${esc(t.lead)}</span>` : ''}
+   ${aud ? `<span class="tline">👪 ${esc(aud)}</span>` : ''}
+   ${t.channel ? `<span class="tline">✉️ ${esc(t.channel)}</span>` : ''}
+   <span class="tprev"><span>${tplReady(t) ? esc((t.subject ? t.subject + ' · ' : '') + t.body.replace(/\s+/g, ' ').slice(0, 110)) + '…' : '<i>No wording yet – tap to write it</i>'}</span></span>
+   <span class="tfoot"><span class="tst ${tplReady(t) ? 'ok' : ''}">${tplReady(t) ? '✓ Ready to use' : 'Needs wording'}</span></span>
+  </button>`;
+    }).join('');
+}
+function openTpl(t: Template | null): void {
+  const nu = !t;
+  const n = Math.max(0, ...tpls.map(x => tplNo(x.id))) + 1;
+  tplEdit = t ? { ...t } : { id: 'TPL-' + String(n).padStart(2, '0'), name: '', channel: 'DSP Email + BAND', lead: '', checklist: '', subject: '', body: '', bandPost: '' };
+  const { aud, incl } = tplParts(tplEdit);
+  $('#tplTitle').textContent = nu ? 'New email template' : 'Email template';
+  fld('#tp_name').value = tplEdit.name; fld('#tp_aud').value = aud; fld('#tp_ch').value = tplEdit.channel; fld('#tp_lead').value = tplEdit.lead;
+  fld('#tp_chk').value = incl; fld('#tp_subj').value = tplEdit.subject; fld('#tp_body').value = tplEdit.body; fld('#tp_band').value = tplEdit.bandPost || '';
+  tplArm = false; $('#tplDel').textContent = 'Delete this template';
+  $('#tplDel').classList.toggle('hide', nu);
+  showOv('#tplov');
+  (nu ? fld('#tp_name') : fld(tplReady(tplEdit) ? '#tp_subj' : '#tp_body')).focus();
 }
 $('#tpls').addEventListener('click', e => {
-  const card = closest(e, '[data-t]');
-  const target = e.target as HTMLElement;
-  if (!card) return;
-  const v = (f: string): string => card.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-f=${f}]`)?.value ?? '';
-  if (target.matches('[data-cs]')) copy(v('subject'));
-  if (target.matches('[data-cb]')) copy(v('body'));
-  if (target.matches('[data-cp]')) copy(v('bandPost'));
-  if (target.matches('[data-save]')) {
-    const t = tpls.find(x => x.id === card.dataset.t);
-    if (t) void save('templates/' + t.id, { ...t, subject: v('subject'), body: v('body'), bandPost: v('bandPost') });
-  }
+  const c = closest(e, '[data-t]');
+  const t = c && tpls.find(x => x.id === c.dataset.t);
+  if (t) openTpl(t);
 });
+$('#tfil').addEventListener('click', e => { const b = closest(e, '[data-tf]'); if (b) { tplF = b.dataset.tf || ''; renderTpls(); } });
+$('#tq').addEventListener('input', e => { tplQ = (e.target as HTMLInputElement).value; renderTpls(); });
+$('#tNew').onclick = () => openTpl(null);
+$('#tplSave').onclick = async () => {
+  if (!tplEdit) return;
+  const name = fld('#tp_name').value.trim();
+  if (!name) { toast('Give the template a name'); fld('#tp_name').focus(); return; }
+  const aud = fld('#tp_aud').value.trim(), incl = fld('#tp_chk').value.trim();
+  const t: Template = { ...tplEdit, name, channel: fld('#tp_ch').value.trim(), lead: fld('#tp_lead').value.trim(),
+    checklist: [aud ? 'Audience: ' + aud : '', incl].filter(Boolean).join('\n'),
+    subject: fld('#tp_subj').value.trim(), body: fld('#tp_body').value.replace(/\s+$/, ''), bandPost: fld('#tp_band').value.replace(/\s+$/, '') };
+  if (await save('templates/' + t.id, t)) {
+    hideOv('#tplov'); tplEdit = null;
+  }
+};
+$('#tplDel').onclick = async () => {
+  if (!tplEdit || !db) return;
+  if (!tplArm) { tplArm = true; $('#tplDel').textContent = 'Tap again to delete'; setTimeout(() => { tplArm = false; $('#tplDel').textContent = 'Delete this template'; }, 3500); return; }
+  try { await db.doc('templates/' + tplEdit.id).delete(); hideOv('#tplov'); tplEdit = null; toast('Template deleted'); } catch { toast('Could not delete'); }
+};
+$('#tpCS').onclick = () => copy(fld('#tp_subj').value);
+$('#tpCB').onclick = () => copy(fld('#tp_body').value);
+$('#tpCP').onclick = () => copy(fld('#tp_band').value);
+// Esc closes only the template window when it sits on top of an event form
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#tplov').classList.contains('hide')) { e.stopPropagation(); hideOv('#tplov'); tplEdit = null; } }, true);
 
 /* ---------- links ---------- */
 interface LinkView { group: string; title: string; sub: string; url: string; id?: string; mine?: boolean }
@@ -1588,7 +1654,7 @@ function renderFeatCal(): void {
     if (i === 35 && dt.getMonth() !== m) break;
     const s = ymd(dt), hol = shown('hol') && holMap[s];
     const list = (by[s] || []).sort((a, b) => (a.allDay ? 0 : 1) - (b.allDay ? 0 : 1) || toMin(a.start) - toMin(b.start));
-    h += `<span class="fc-d${dt.getMonth() !== m ? ' out' : ''}${s === TODAY ? ' today' : ''}${hol ? ' hol' : ''}" data-fcday="${s}"${hol ? ` title="${esc(hol)}"` : ''}><b>${dt.getDate()}</b>${list.map(x => `<i style="--c:${esc(x.color)}" title="${esc(tip(x))}">${esc(x.title)}</i>`).join('')}</span>`;
+    h += `<span class="fc-d${dt.getMonth() !== m ? ' out' : ''}${s === TODAY ? ' today' : ''}${hol ? ' hol' : ''}" data-fcday="${s}"${hol ? ` title="${esc(hol)}"` : ''}><b>${dt.getDate()}</b>${list.map(x => `<i style="--c:${esc(x.color)}" title="${esc(tip(x))}">${esc(x.title)}</i>`).join('')}${hol ? holScene(hol) : ''}</span>`;
   }
   $('#fcGrid').innerHTML = h;
   const next = bookings.filter(b => b.date >= TODAY && b.status !== 'Cancelled')
@@ -1775,14 +1841,6 @@ $('#rc').onclick = () => {
   if (!ev) return toast('Set the event date first');
   setD('sendDate', addD(ev, -n)); setD('bandDate', addD(ev, -n)); setD('prepDate', addD(ev, -n - 3));
 };
-$('#useT').onclick = () => {
-  const t = tpls.find(x => x.id === fld('#f_template').value);
-  if (!t) return toast('Pick a template');
-  fld('#f_subject').value = t.subject;
-  fld('#f_body').value = t.body;
-  if (t.bandPost) fld('#f_bandPost').value = t.bandPost;
-  toast('Template filled in – edit the {brackets}');
-};
 $('#cpS').onclick = () => copy(fld('#f_subject').value);
 $('#cpB').onclick = () => copy(fld('#f_body').value);
 $('#cpP').onclick = () => copy(fld('#f_bandPost').value);
@@ -1801,12 +1859,38 @@ const popObj = (p: PopAt): Comm | Booking | CalEvent | undefined =>
   p.s === 'm' ? comms.find(c => c.id === p.id) : p.s === 'b' ? bookings.find(b => b.id === p.id) : events.find(x => x.id === p.id);
 const pRow = (icon: string, html: string): string => (html ? `<div class="prow"><span class="pic">${icon}</span><div>${html}</div></div>` : '');
 const dateRange = (a?: string, b?: string): string => esc(nice(a)) + (b && b > (a || '') ? ' – ' + esc(nice(b)) : '');
+/* ---------- birthdays: a little party in the pop-up ---------- */
+let bdayConfetti = ''; // confetti plays once each time a birthday is opened (not on every redraw)
+const isBday = (title = '', cal = ''): boolean => /birthday|b-?day/i.test(cal) || /birthday|\bb-?day\b|bday/i.test(title);
+/** "Shy's B-day" -> "Shy"; "Birthday – Mia" -> "Mia". */
+function bdayName(title: string): string {
+  let n = title.replace(/['’]s\s+(b-?day|birthday|bday).*$/i, '');
+  if (n === title) n = title.replace(/\b(happy\s+)?(b-?day|birthday|bday)\b/gi, '').replace(/^[\s\-–—:·]+|[\s\-–—:·!]+$/g, '');
+  return n.trim().slice(0, 30);
+}
+const BDAY_WISH = ['Wishing you the happiest day!', 'Hope your day is full of cake and dancing 💃', 'Time to party! 🥳', 'Have the most fabulous day ✨', 'Sending big birthday hugs 💖'];
+function bdayHTML(title: string, id: string): string {
+  const n = bdayName(title);
+  const wish = BDAY_WISH[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % BDAY_WISH.length];
+  return `<div class="pbday"><svg class="pcake" viewBox="0 0 60 60" aria-hidden="true">
+   <ellipse cx="30" cy="53" rx="25" ry="4" fill="#E9D8E4"/>
+   <rect x="10" y="34" width="40" height="18" rx="5" fill="#F7B6D2"/><path d="M10 40 q5 4 10 0 q5 4 10 0 q5 4 10 0 q5 4 10 0" stroke="#fff" stroke-width="2.4" fill="none"/>
+   <rect x="15" y="22" width="30" height="13" rx="4" fill="#FFF1D6"/><path d="M15 27 q3.75 3 7.5 0 q3.75 3 7.5 0 q3.75 3 7.5 0 q3.75 3 7.5 0" stroke="#E0479E" stroke-width="2" fill="none"/>
+   <circle cx="18" cy="46" r="1.1" fill="#1A9FDB"/><circle cx="27" cy="48" r="1.1" fill="#F6C443"/><circle cx="38" cy="46" r="1.1" fill="#5FC9BB"/><circle cx="44" cy="48" r="1.1" fill="#fff"/>
+   ${[22, 30, 38].map((x, i) => `<rect x="${x - 1.3}" y="12" width="2.6" height="10" rx="1" fill="${['#1A9FDB', '#E0479E', '#5FC9BB'][i]}"/><path class="pflame" style="animation-delay:${i * 0.18}s" d="M${x} 4 q3 4 0 7 q-3 -3 0 -7z" fill="#FFB238"/>`).join('')}
+  </svg><div><b>Happy birthday${n ? ', ' + esc(n) : ''}! 🎉</b><small>${esc(wish)}</small></div></div>`;
+}
+function confettiHTML(): string {
+  const cols = ['#E0479E', '#F6C443', '#1A9FDB', '#5FC9BB', '#A98BC5', '#F860C8'];
+  return `<div class="pconf" aria-hidden="true">${Array.from({ length: 22 }, (_, i) =>
+    `<i style="left:${(i * 4.6 + (i % 3) * 3) % 100}%;background:${cols[i % cols.length]};animation-delay:${(i % 7) * 0.09}s;--r:${(i % 2 ? 1 : -1) * (180 + i * 25)}deg;--x:${(i % 5 - 2) * 9}px"${i % 3 === 0 ? ' class="o"' : ''}></i>`).join('')}</div>`;
+}
 function renderPop(): void {
   const p = popAt;
   const o = p && popObj(p);
   if (!p || !o) { closePop(); return; }
   const sc: LabelScope = p.s === 'b' ? 'b' : 'e', lab = labelIn(sc, o.label);
-  let title = '', when = '', body = '', color = lab?.color || '#1A9FDB', mail = false;
+  let title = '', when = '', body = '', color = lab?.color || '#1A9FDB', mail = false, confetti = '';
   if (p.s === 'm') {
     const c = o as Comm;
     title = c.title;
@@ -1838,12 +1922,16 @@ function renderPop(): void {
     when = dateRange(ev.date, ev.endDate) + (ev.start && !ev.allDay ? ` · ${esc(fmtT(ev.start))}${ev.end ? ' – ' + esc(fmtT(ev.end)) : ''}` : '');
     body += pRow('📅', esc(cal?.name || ''));
     body += pRow('📝', notesHTML(ev.notes));
+    if (isBday(ev.title, cal?.name)) {
+      body = bdayHTML(ev.title, ev.id) + body;
+      if (bdayConfetti !== ev.id) { bdayConfetti = ev.id; confetti = confettiHTML(); }
+    }
   }
   const can = canEditItem(p.s, p.id);
   const labs = !can ? '' : `<div class="plabs"><span class="plabt">Status</span><button data-plab="" class="${!lab ? 'on' : ''}" style="--c:var(--mut)">Default</button>${labelsFor(sc).map(l =>
     `<button data-plab="${esc(l.id)}" class="${lab?.id === l.id ? 'on' : ''}" style="--c:${esc(l.color)}"><i></i>${esc(l.name)}</button>`).join('')}${isStaff() ? `<button data-lpedit="${sc}" class="pedit">✎ Edit labels</button>` : ''}</div>`;
   $('#pop').innerHTML = `<div class="ptools">${can ? `<button data-pe aria-label="Edit" title="Edit">${ICON.edit}</button><button data-pd aria-label="Delete" title="Delete">${ICON.del}</button>` : ''}${mail ? `<button data-pm aria-label="Copy email" title="Copy email (subject + body)">${ICON.mail}</button>` : ''}<button data-px aria-label="Close" title="Close">${ICON.x}</button></div>
-  <div class="ptitle"><i style="background:${esc(color)}"></i><div><h3>${esc(title)}</h3><p>${when}</p></div></div>${body}${labs}`;
+  <div class="ptitle"><i style="background:${esc(color)}"></i><div><h3>${esc(title)}</h3><p>${when}</p></div></div>${body}${labs}${confetti}`;
 }
 function openPop(p: PopAt, anchor: HTMLElement): void {
   popAt = p;
@@ -1869,7 +1957,7 @@ function floatNear(card: HTMLElement, anchor?: HTMLElement): void {
   card.style.left = left + 'px';
   card.style.top = Math.max(10, Math.min(innerHeight - h - 10, r.top)) + 'px';
 }
-function closePop(): void { popAt = null; $('#pop').classList.add('hide'); }
+function closePop(): void { popAt = null; bdayConfetti = ''; $('#pop').classList.add('hide'); }
 $('#pop').addEventListener('click', async e => {
   const p = popAt;
   if (!p) return;
@@ -1894,7 +1982,11 @@ $('#pop').addEventListener('click', async e => {
     }
     if (!db) return;
     const before = docNow(popPath(p));
-    try { await db.doc(popPath(p)).delete(); void notifyAfter(popPath(p), before, null); toast('Deleted'); closePop(); } catch { toast('Could not delete'); }
+    try {
+      const kept = await keepBeforeDelete(popPath(p), before);
+      await db.doc(popPath(p)).delete(); void notifyAfter(popPath(p), before, null); void notifyDeleted(popPath(p), before, kept);
+      toast(isAdmin() ? 'Deleted – you can restore it from the bell for 30 days' : 'Deleted'); closePop();
+    } catch { toast('Could not delete'); }
     return;
   }
   const pl = closest(e, '[data-plab]');
@@ -2135,14 +2227,132 @@ initVault($('#v-vault'), { toast, copy });
 addEventListener('hashchange', go);
 
 function renderAll(): void {
-  renderCal(); renderTodo(); renderReg(); renderTpls(); renderLinks(); renderHome(); renderTool(); renderTasks();
+  renderCal(); renderTodo(); renderReg(); renderTpls(); renderLinks(); renderHome(); renderTool(); renderTasks(); renderInfo();
   if (!$('#tov').classList.contains('hide')) renderTeachers();
   if (popAt) renderPop();
   if (route === 'users') refreshTeacherPicks();
   renderNotifs(); maybeRemind();
   (window as unknown as { sophieDress?: () => void }).sophieDress?.();
 }
-$('#hols').innerHTML = HOL.filter(h => h[0] >= '2027').map(([d, n]) => `<b>${esc(short(d))}</b><span>${esc(n)}</span>`).join('');
+/* ---------- Studio info: cards owners can edit (kept in settings/info) ---------- */
+interface InfoCard { id: string; title: string; kind: 'kv' | 'list' | 'hol'; rows: [string, string][] }
+const INFO_DEFAULT: InfoCard[] = [
+  { id: 'studio', title: 'The Avenue Performance Studio', kind: 'kv', rows: [
+    ['Loftus', '131 Loftus Ave, Loftus NSW 2232'], ['Yarrawarrah', 'Cnr Old Bush Road & Laurina Avenue, Yarrawarrah NSW 2233'], ['Phone', '0485 013 723'],
+    ['Classes', 'Ballet, Jazz, Tap, Hip Hop, Acro, Theatre. Preschool: Ready Set Dance, Ballet, Move, Acro, Grownup and Me. Performance & extension teams, adults, privates, holiday workshops.'],
+    ['Client', 'Sophie Stewart']] },
+  { id: 'rules', title: 'Sophie’s comms rules', kind: 'list', rows: [
+    ['Events: at least 2 weeks’ notice, plus a reminder 3–5 days before.', ''], ['Payments: at least 4 weeks’ notice before any tuition, levy or costume deadline.', ''],
+    ['Target it: send only to the groups it’s for (Preschool, Recreational, Performance Teams, School Pick-Up).', ''], ['Check dates: double-check every day/date pairing before sending in DSP.', '']] },
+  { id: 'dates', title: '2027 key dates', kind: 'kv', rows: [
+    ['11 Jan', 'Preschool / Ready Set classes resume'], ['18 Jan', 'Regular classes commence'], ['4 Feb', 'Performance Team Zoom, 7:00 PM'], ['16–21 Feb', 'Bring a Friend Week'],
+    ['21 Feb', 'Kid Crew auditions'], ['7 Mar', 'Green & Gold Disco'], ['29–30 May', 'EBSDN West HQ'], ['24 Jul', 'EBSDN Engadine'], ['11 Sep', 'Live Dream Dance'],
+    ['16–17 Oct', 'EBSDN Berkley'], ['12 Dec', 'End-of-Year Concert "Land Down Under", Inaburra PAC, Bangor']] },
+  { id: 'pickup', title: 'School Pick-Up terms ($9)', kind: 'kv', rows: [['Term 1', '1 Feb – 9 Apr'], ['Term 2', '27 Apr – 2 Jul'], ['Term 3', '20 Jul – 24 Sep'], ['Term 4', '12 Oct – 17 Dec']] },
+  { id: 'hols', title: 'NSW public holidays 2027', kind: 'hol', rows: HOL.filter(h => h[0] >= '2027').map(([d, n]): [string, string] => [d, n]) },
+];
+/** Holidays before 2027 stay on the calendar (not shown on the 2027 card). */
+const HOL_BEFORE = HOL.filter(h => h[0] < '2027');
+let info: InfoCard[] = JSON.parse(JSON.stringify(INFO_DEFAULT)) as InfoCard[];
+let infoEdit = '', infoArm = '';
+const canEditInfo = (): boolean => me.role === 'owner';
+/** The holidays card drives the calendar's holiday list. */
+function applyHolidays(): void {
+  const hc = info.find(c => c.kind === 'hol');
+  if (!hc) return;
+  const list = hc.rows.filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r[0]) && r[1].trim()).map((r): [string, string] => [r[0], r[1].trim()]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  for (const h of HOL_BEFORE) if (!list.some(x => x[0] === h[0])) list.unshift(h);
+  HOL.splice(0, HOL.length, ...list);
+  for (const k of Object.keys(holMap)) delete holMap[k];
+  Object.assign(holMap, Object.fromEntries(list));
+}
+/** "Events: at least…" -> bold "Events:" then the rest. */
+const boldLead = (t: string): string => { const m = /^([^:]{1,30}:)(.*)$/s.exec(t); return m ? `<b>${esc(m[1])}</b>${esc(m[2])}` : esc(t); };
+function infoRowEdit(c: InfoCard, r: [string, string]): string {
+  const del = `<button type="button" class="idel" data-idel aria-label="Remove this line" title="Remove">${ICON.x}</button>`;
+  if (c.kind === 'list') return `<div class="irow one"><textarea data-a rows="2" placeholder="e.g. Events: at least 2 weeks’ notice">${esc(r[0])}</textarea>${del}</div>`;
+  if (c.kind === 'hol') return `<div class="irow ihol"><input type="date" data-a value="${esc(r[0])}" aria-label="Date"><input data-b value="${esc(r[1])}" placeholder="Holiday name" aria-label="Holiday name">${del}</div>`;
+  return `<div class="irow"><input data-a value="${esc(r[0])}" placeholder="Label" aria-label="Label"><input data-b value="${esc(r[1])}" placeholder="Details" aria-label="Details">${del}</div>`;
+}
+function infoCardHTML(c: InfoCard): string {
+  if (infoEdit === c.id) return `<div class="card iedit" data-icard="${esc(c.id)}">
+   <input class="ititle" data-ititle value="${esc(c.title)}" aria-label="Card title" placeholder="Card title">
+   ${c.kind === 'hol' ? '<p class="note">These are also the holidays shown in the calendar.</p>' : `<label class="ikind">Show as <select data-ikind><option value="kv"${c.kind === 'kv' ? ' selected' : ''}>Label + details</option><option value="list"${c.kind === 'list' ? ' selected' : ''}>Numbered list</option></select></label>`}
+   <div class="irows">${c.rows.map(r => infoRowEdit(c, r)).join('')}</div>
+   <button type="button" class="iadd" data-iadd>+ Add ${c.kind === 'hol' ? 'a holiday' : 'a line'}</button>
+   <div class="iacts"><button type="button" class="pri" data-isave>Save</button><button type="button" data-icancel>Cancel</button>
+    ${c.kind === 'hol' ? '' : `<button type="button" class="idelcard" data-idelcard>${infoArm === c.id ? 'Tap again to delete' : 'Delete card'}</button>`}</div></div>`;
+  const rows = [...c.rows].filter(r => r[0] || r[1]);
+  const body = c.kind === 'list' ? `<ol class="rules">${rows.map(r => `<li>${boldLead(r[0])}</li>`).join('')}</ol>`
+    : `<div class="kv">${(c.kind === 'hol' ? rows.sort((a, b) => (a[0] < b[0] ? -1 : 1)) : rows).map(([a, b]) => `<b>${esc(c.kind === 'hol' && /^\d{4}-/.test(a) ? short(a) : a)}</b><span>${esc(b)}</span>`).join('')}</div>`;
+  return `<div class="card icard"><div class="ihead"><h3>${esc(c.title)}</h3>${canEditInfo() ? `<button type="button" class="ied" data-ied="${esc(c.id)}" aria-label="Edit ${esc(c.title)}" title="Edit">${icon('pen')}</button>` : ''}</div>${body || '<p class="note">Nothing here yet.</p>'}</div>`;
+}
+function renderInfo(force = false): void {
+  if (infoEdit && !force) return; // don't wipe what's being typed
+  $('#infoCols').innerHTML = info.map(infoCardHTML).join('')
+    + (canEditInfo() && !infoEdit ? '<button type="button" class="card iaddcard" data-iaddcard>+ Add a card</button>' : '');
+}
+/** Read the card being edited back from its boxes. */
+function readInfoCard(el: HTMLElement, c: InfoCard): InfoCard {
+  const kind = (el.querySelector<HTMLSelectElement>('[data-ikind]')?.value as InfoCard['kind']) || c.kind;
+  return {
+    ...c, kind, title: el.querySelector<HTMLInputElement>('[data-ititle]')!.value.trim() || c.title,
+    rows: [...el.querySelectorAll<HTMLElement>('.irow')].map((r): [string, string] => [
+      r.querySelector<HTMLInputElement | HTMLTextAreaElement>('[data-a]')!.value.trim(), r.querySelector<HTMLInputElement>('[data-b]')?.value.trim() || '']),
+  };
+}
+$('#infoCols').addEventListener('click', async e => {
+  if (!canEditInfo()) return;
+  const ed = closest(e, '[data-ied]');
+  if (ed) { infoEdit = ed.dataset.ied || ''; infoArm = ''; renderInfo(true); $<HTMLInputElement>('#infoCols [data-ititle]').focus(); return; }
+  if (closest(e, '[data-iaddcard]')) {
+    const c: InfoCard = { id: uid('I'), title: 'New card', kind: 'kv', rows: [['', '']] };
+    info = [...info, c]; infoEdit = c.id; renderInfo(true);
+    const t = $<HTMLInputElement>('#infoCols [data-ititle]'); t.focus(); t.select(); return;
+  }
+  const el = closest(e, '[data-icard]');
+  const c = el && info.find(x => x.id === el.dataset.icard);
+  if (!el || !c) return;
+  const swap = (n: InfoCard): void => { info = info.map(x => (x.id === n.id ? n : x)); };
+  if (closest(e, '[data-iadd]')) {
+    const n = readInfoCard(el, c); n.rows.push(['', '']); swap(n); renderInfo(true);
+    const rs = $$<HTMLInputElement>('#infoCols .irow [data-a]'); rs[rs.length - 1]?.focus(); return;
+  }
+  const del = closest(e, '[data-idel]');
+  if (del) {
+    const i = [...el.querySelectorAll('.irow')].indexOf(del.closest('.irow')!);
+    const n = readInfoCard(el, c); n.rows.splice(i, 1); swap(n); renderInfo(true); return;
+  }
+  if (closest(e, '[data-icancel]')) {
+    infoEdit = ''; infoArm = '';
+    // drop a brand-new card that was never saved, and put back the saved version of the rest
+    const saved = savedInfo();
+    info = saved; renderInfo(true); return;
+  }
+  if (closest(e, '[data-idelcard]')) {
+    if (infoArm !== c.id) { infoArm = c.id; renderInfo(true); setTimeout(() => { if (infoArm === c.id) { infoArm = ''; if (infoEdit === c.id) renderInfo(true); } }, 3500); return; }
+    const next = savedInfo().filter(x => x.id !== c.id);
+    if (await save('settings/info', { id: 'info', cards: next })) { info = next; infoEdit = ''; infoArm = ''; renderInfo(true); toast('Card deleted'); }
+    return;
+  }
+  if (closest(e, '[data-isave]')) {
+    const n = readInfoCard(el, c);
+    n.rows = n.rows.filter(r => r[0] || r[1]);
+    if (n.kind === 'hol' && n.rows.some(r => !/^\d{4}-\d{2}-\d{2}$/.test(r[0]) || !r[1])) return toast('Give every holiday a date and a name');
+    const next = [...savedInfo().filter(x => x.id !== n.id), n];
+    const order = info.map(x => x.id);
+    next.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    if (await save('settings/info', { id: 'info', cards: next }, true)) {
+      info = next; infoEdit = ''; applyHolidays(); renderInfo(true); renderAll(); toast('Saved ✨');
+    }
+  }
+});
+$('#infoCols').addEventListener('keydown', e => {
+  if (e.key === 'Escape' && infoEdit) { e.stopPropagation(); infoEdit = ''; info = savedInfo(); renderInfo(true); }
+});
+let infoSaved: InfoCard[] | null = null; // what the database has (null = never changed, use the built-in cards)
+const savedInfo = (): InfoCard[] => JSON.parse(JSON.stringify(infoSaved || INFO_DEFAULT)) as InfoCard[];
+renderInfo();
 
 /* ---------- data ---------- */
 async function save(path: string, data: unknown, quiet = false, prev?: unknown): Promise<boolean> {
@@ -2201,6 +2411,8 @@ void (async () => {
   sub<Label>('labels', a => { labels = sortLabels(a); labelsLoaded = true; maybeSeedLabels(); paintPickers(); renderLabelMgr(); });
   sub<{ id: string; seeded?: boolean; split?: boolean; colors?: Record<string, string> }>('settings', a => {
     settingsLoaded = true;
+    const inf = (a as { id: string; cards?: InfoCard[] }[]).find(x => x.id === 'info');
+    if (inf?.cards?.length) { infoSaved = inf.cards; if (!infoEdit) info = savedInfo(); applyHolidays(); }
     const cc = a.find(x => x.id === 'calColors');
     if (cc?.colors) { calColors = cc.colors; try { localStorage.setItem('hq-calcolors', JSON.stringify(cc.colors)); } catch { /* storage blocked */ } }
     const ls = a.find(x => x.id === 'labels');
@@ -2224,6 +2436,7 @@ void (async () => {
 /* ---------- role on screen, account menu ---------- */
 function applyRole(): void {
   document.body.dataset.role = me.role;
+  renderInfo();
   $('#acctBtn').textContent = (me.name || me.email || '?').trim().charAt(0).toUpperCase();
   $('#acctName').textContent = me.name || me.email;
   $('#acctMail').textContent = me.email;
@@ -2423,7 +2636,8 @@ async function notifyAfter(path: string, before: unknown, after: unknown): Promi
     const o = b4 as unknown as Booking | undefined, n = af as unknown as Booking | null;
     const live = (b?: Booking | null): boolean => !!b && !isHire(b) && b.status !== 'Cancelled';
     // a teacher changing their own lesson tells the owners/admins instead
-    const bosses = me.role === 'teacher' ? people.filter(p => p.role === 'owner' || p.role === 'admin') : [];
+    // (a deleted lesson is covered by the "deleted" notification, so they aren't told twice)
+    const bosses = me.role === 'teacher' && af ? people.filter(p => p.role === 'owner' || p.role === 'admin') : [];
     const tell = (b: Booking, kind: NKind, body: string): void =>
       add([...people.filter(p => !!p.teacher_id && p.teacher_id === b.teacher), ...bosses], { kind, ...refOf('bookings', b.id || id, b as unknown as Doc), body });
     if (o && n && !isHire(o) && !isHire(n) && o.teacher === n.teacher) {
@@ -2441,6 +2655,7 @@ async function notifyAfter(path: string, before: unknown, after: unknown): Promi
 
 const NK: Record<NKind, [string, string]> = {
   mention: ['@', 'mentioned you in'], lesson_new: ['+', 'booked'], lesson_changed: ['↻', 'changed'], lesson_cancelled: ['×', 'cancelled'],
+  deleted: ['🗑', 'deleted'],
 };
 function ago(iso: string): string {
   const s = (Date.now() - Date.parse(iso)) / 1000;
@@ -2487,7 +2702,7 @@ function renderNotifs(): void {
   $('#ntfMenu').innerHTML = `<div class="ntf-h"><b>Notifications</b>${unread.length ? '<button type="button" data-nall>Mark all read</button>' : ''}</div>
   <div class="ntf-body">${rem}${unread.length ? `<h5>New</h5>${unread.map(item).join('')}` : ''}${read.length ? `<h5>Earlier</h5>${read.map(item).join('')}` : ''}
   ${!rem && !notifs.length ? `<div class="ntf-empty"><span aria-hidden="true">✨</span><b>All caught up!</b><small>${notifOn ? 'When someone @mentions you or books your lesson, it pops up here.' : 'Notifications aren’t switched on yet – ask the owner.'}</small></div>` : ''}</div>
-  ${read.length ? '<div class="ntf-f"><button type="button" data-nclear>Clear earlier</button></div>' : ''}`;
+  ${read.length || isAdmin() ? `<div class="ntf-f">${isAdmin() ? '<button type="button" data-ndel>🗑 Recently deleted</button>' : ''}${read.length ? '<button type="button" data-nclear>Clear earlier</button>' : ''}</div>` : ''}`;
 }
 function goToDay(d: string): void {
   cur = d; miniYm = d.slice(0, 7);
@@ -2496,6 +2711,7 @@ function goToDay(d: string): void {
 }
 function openRef(n: Notif): void {
   const [s, id, k] = n.ref.split('|');
+  if (s === 'del') { void openDeleted(id); return; }
   if (s === 'note') { location.hash = '#tool/' + id; return; }
   if (s === 'task') {
     if (!tasks.some(t => t.id === id)) { toast(isStaff() ? 'That task has been deleted' : 'That’s on the to-do list, which only the office can open – the note is shown in your bell'); return; }
@@ -2510,6 +2726,82 @@ function openRef(n: Notif): void {
     openPop({ s, id, k: (k || undefined) as Kind | undefined, d: n.day || undefined }, el || $('#ntfBtn'));
   }, 120);
 }
+/* ---------- Recently deleted (30 days, owners & admins can restore) ---------- */
+const DEL_COLS = ['comms', 'bookings', 'events'];
+/** What kind of thing it was, in plain words. */
+function delKind(d: Deleted): string {
+  if (d.collection === 'bookings') return isHire(d.data as unknown as Booking) ? 'Studio hire' : 'Private lesson';
+  if (d.collection === 'comms') return 'Comms event';
+  const cal = cals.find(c => c.id === (d.data as { cal?: string }).cal);
+  return cal ? cal.name : 'Event';
+}
+/** Keep a copy of a calendar item before it's deleted. Returns the history id ('' if not kept). */
+async function keepBeforeDelete(path: string, before: unknown): Promise<string> {
+  const i = path.indexOf('/'), col = path.slice(0, i), id = path.slice(i + 1);
+  if (!DEL_COLS.includes(col) || !before) return '';
+  const r = refOf(col, id, before as Doc);
+  return keepDeleted({ collection: col, doc_id: id, data: JSON.parse(JSON.stringify(before)) as Record<string, unknown>, title: r.title, day: r.day, deleted_by: meL(), deleted_by_name: me.name || me.email });
+}
+/** Tell the owners and admins (not whoever deleted it). */
+async function notifyDeleted(path: string, before: unknown, kept: string): Promise<void> {
+  const i = path.indexOf('/'), col = path.slice(0, i), id = path.slice(i + 1);
+  if (!DEL_COLS.includes(col) || !before || !people.length || !meL()) return;
+  const r = refOf(col, id, before as Doc);
+  const kind = delKind({ collection: col, data: before } as Deleted);
+  const rows: NewNotif[] = people.filter(p => (p.role === 'owner' || p.role === 'admin') && p.email !== meL()).map(p => ({
+    to_email: p.email, from_email: meL(), from_name: me.name || me.email, kind: 'deleted', title: r.title,
+    body: `${kind}${r.day ? ' · ' + nice(r.day) : ''}${kept ? ' – tap to restore (within 30 days)' : ''}`, ref: kept ? 'del|' + kept : '', day: r.day,
+  }));
+  await sendNotifs(rows);
+}
+let delItems: Deleted[] = [], delFocus = '', delBusy = '';
+async function openDeleted(focus = ''): Promise<void> {
+  if (!isAdmin()) { toast('Only owners and admins can see deleted items'); return; }
+  delFocus = focus;
+  $('#delList').innerHTML = '<p class="note">Loading…</p>';
+  showOv('#delov');
+  const list = await listDeleted();
+  if (list === null) { $('#delList').innerHTML = '<p class="note">The deleted-items history isn’t switched on yet. Run <b>supabase/deleted-history.sql</b> once in Supabase.</p>'; return; }
+  delItems = list;
+  void pruneDeleted();
+  renderDeleted();
+}
+function renderDeleted(): void {
+  if (!delItems.length) { $('#delList').innerHTML = '<div class="ntf-empty"><span aria-hidden="true">🧹</span><b>Nothing deleted lately</b><small>Deleted calendar items show up here for 30 days.</small></div>'; return; }
+  $('#delList').innerHTML = delItems.map(d => {
+    const left = Math.max(1, KEEP_DAYS - Math.floor((Date.now() - Date.parse(d.deleted_at)) / 864e5));
+    const c = d.collection === 'bookings' ? bookingCol(d.data as unknown as Booking) : d.collection === 'comms' ? '#8A6FB0' : cals.find(x => x.id === (d.data as { cal?: string }).cal)?.color || '#5B7FA6';
+    return `<div class="dl-i${d.id === delFocus ? ' focus' : ''}" style="--c:${esc(c)}">
+     <i class="dl-bar" aria-hidden="true"></i>
+     <div class="dl-t"><b>${esc(d.title || 'Untitled')}</b>
+      <small>${esc(delKind(d))}${d.day ? ' · ' + esc(nice(d.day)) : ''}</small>
+      <small>Deleted by ${esc(d.deleted_by === meL() ? 'you' : d.deleted_by_name || d.deleted_by)} · ${esc(ago(d.deleted_at))} · <span class="${left <= 3 ? 'dl-soon' : ''}">gone for good in ${left} day${left === 1 ? '' : 's'}</span></small></div>
+     <button type="button" class="pri small" data-restore="${esc(d.id)}"${delBusy === d.id ? ' disabled' : ''}>${delBusy === d.id ? 'Restoring…' : 'Restore'}</button></div>`;
+  }).join('');
+  if (delFocus) setTimeout(() => $('#delList .dl-i.focus')?.scrollIntoView({ block: 'nearest' }), 50);
+}
+$('#delList').addEventListener('click', async e => {
+  const b = closest(e, '[data-restore]');
+  const d = b && delItems.find(x => x.id === b.dataset.restore);
+  if (!d || delBusy) return;
+  // if the old id has been used again since, give it a fresh one so nothing gets overwritten
+  const taken = (id: string): boolean => !!docNow(d.collection + '/' + id);
+  let id = d.doc_id;
+  if (taken(id)) {
+    if (d.collection === 'comms') {
+      const nums = comms.map(c => { const m = /^COM-(\d+)$/.exec(c.id); return m ? Number(m[1]) : 0; });
+      id = 'COM-' + pad(Math.max(86, ...nums) + 1);
+    } else id = uid(d.collection === 'bookings' ? 'B' : 'E');
+  }
+  delBusy = d.id; renderDeleted();
+  const ok = await save(d.collection + '/' + id, { ...d.data, id }, true);
+  if (ok) await dropDeleted(d.id);
+  delBusy = '';
+  if (!ok) { renderDeleted(); return; }
+  delItems = delItems.filter(x => x !== d); renderDeleted();
+  toast(`Restored ✨ “${d.title || 'Item'}” is back on the calendar`);
+  if (d.day) { hideOv('#delov'); goToDay(d.day); }
+});
 const closeNtf = (): void => $('#ntfMenu').classList.add('hide');
 $('#ntfBtn').insertAdjacentHTML('afterbegin', icon('bell'));
 $('#ntfBtn').onclick = e => {
@@ -2539,6 +2831,7 @@ $('#ntfMenu').addEventListener('click', e => {
   }
   const rem = closest(e, '[data-nrem]');
   if (rem) { closeNtf(); goToDay(rem.dataset.nrem || TODAY); return; }
+  if (closest(e, '[data-ndel]')) { closeNtf(); void openDeleted(); return; }
   const el = closest(e, '[data-n]'), n = el && notifs.find(x => x.id === el.dataset.n);
   if (!n) return;
   if (closest(e, '[data-nx]')) { notifs = notifs.filter(x => x !== n); void clearNotifs([n.id]); renderNotifs(); return; }
