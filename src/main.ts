@@ -21,6 +21,7 @@ import { uploadAtt, attLink, removeAtts, fileSize, fileIcon, viewKind, thumbOf, 
 import { keepDeleted, listDeleted, dropDeleted, pruneDeleted, KEEP_DAYS, type Deleted } from './trash';
 import { initPickers } from './pickers';
 import { initVault, showVault, leaveVault, VAULT_QUIPS } from './vault';
+import { initTrainer, showTrainer, setRemote, pickTrainerFile, type Progress } from './trainer';
 import { type Task, type LogRange, urgency, heat, initTaskCard, openTaskCard, refreshTaskCard, doneLogHTML } from './taskx';
 
 /* ---------- state ---------- */
@@ -2353,7 +2354,7 @@ $('#q').addEventListener('input', renderReg);
 for (const s of ['#a_color']) $(s).innerHTML = PAL.map(([c, n]) => `<option value="${c}">${n}</option>`).join('');
 
 /* ---------- routing ---------- */
-const ROUTES = ['home', 'tool', 'vault', 'calendar', 'todo', 'register', 'templates', 'links', 'info', 'users'];
+const ROUTES = ['home', 'tool', 'vault', 'calendar', 'todo', 'register', 'templates', 'links', 'info', 'users', 'trainer'];
 function go(): void {
   const h = location.hash.slice(1);
   route = h.startsWith('tool/') ? h : ROUTES.includes(h) ? h : 'home';
@@ -2365,16 +2366,29 @@ function go(): void {
     const on = a.dataset.r === view;
     a.classList.toggle('on', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    if (on && a.parentElement) { const n = a.parentElement; if (a.offsetLeft + a.offsetWidth > n.scrollLeft + n.clientWidth || a.offsetLeft < n.scrollLeft) n.scrollLeft = a.offsetLeft - 8; } // phones: keep the open page's tab in view
   });
   if (view === 'calendar') { weekScrolled = false; renderCal(); }
   if (view === 'home') renderHome();
   if (view === 'vault') showVault(); else leaveVault(); // leaving the Vault locks it
   document.body.classList.toggle('on-home', route === 'home'); // Sophie only lives on the home page
+  document.body.classList.toggle('on-trainer', view === 'trainer'); // the trainer fills the screen below the header
+  if (view === 'trainer') { fitTrainer(); if (me.email) void showTrainer(); } // only once signed in
   renderTool();
   scrollTo(0, 0);
 }
+/** The Class Trainer sits right under the header, whatever height the header wraps to. */
+function fitTrainer(): void { document.documentElement.style.setProperty('--hdr-h', Math.ceil($('header').getBoundingClientRect().height) + 'px'); }
+addEventListener('resize', () => { if (document.body.classList.contains('on-trainer')) fitTrainer(); });
+
 initPickers();
 initVault($('#v-vault'), { toast, copy });
+initTrainer({
+  host: $('#v-trainer'), canManage: () => isAdmin(), me: () => meL(), toast,
+  // my Class Trainer progress, so it follows me between devices (quiet: no 'Saved' toast)
+  saveRemote: (p: Progress) => save('trainer/' + meL(), { id: meL(), data: p.data, at: p.at }, true),
+});
+$('#acctTrn').onclick = () => { $('#acctMenu').classList.add('hide'); pickTrainerFile(); };
 addEventListener('hashchange', go);
 
 function renderAll(): void {
@@ -2553,6 +2567,7 @@ void (async () => {
   };
   const byName = <T extends { name?: string }>(a: T[]): T[] => a.sort((x, y) => az(x.name || '', y.name || ''));
   if (isStaff()) {
+    sub<Progress & { id: string }>('trainer', a => { const mine = a.find(x => x.id === meL()); setRemote(mine ? { data: mine.data, at: +mine.at || 0 } : null); });
     sub<Comm>('comms', a => { comms = a; });
     sub<Template>('templates', a => { tpls = a.sort((x, y) => (x.id < y.id ? -1 : 1)); });
     sub<LinkItem>('links', a => { links = a; });
@@ -2592,6 +2607,7 @@ function applyRole(): void {
   $('#acctName').textContent = me.name || me.email;
   $('#acctMail').textContent = me.email;
   $('#acctRole').textContent = ROLE_INFO[me.role][0];
+  $('#acctTrn').classList.toggle('hide', !isAdmin());
   go();
   renderAll();
 }

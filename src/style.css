@@ -28,7 +28,7 @@ nav a{color:#B9BBC0;text-decoration:none;padding:10px 14px;border-radius:10px 10
 nav a:hover{color:#fff;background:rgba(255,255,255,.07)}
 nav a.on{background:var(--bg);color:var(--ink)}
 .sync{align-self:center;margin-bottom:4px;font-size:12.5px;color:#9A9DA3}
-@media(max-width:560px){.sync{display:none}nav a{padding:10px 14px;font-size:15px}}
+@media(max-width:560px){.sync{display:none}nav a{padding:10px 11px;font-size:15px}.nav-lg{display:none}}
 .ic{width:20px;height:20px;flex:none}
 .themeb{display:inline-flex;align-items:center;gap:7px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);color:#fff;font-size:13.5px;padding:6px 14px 6px 10px;min-height:40px}
 .themeb:hover{background:rgba(255,255,255,.18)}
@@ -1010,6 +1010,18 @@ html:not([data-theme=dark]) .lg-card .wm-white{display:none}html[data-theme=dark
 .acct-menu input{min-height:38px;font:500 14px var(--hd);border-radius:10px}
 .acct-menu form button{min-height:36px;font-size:13.5px}
 .acct-out{background:none;color:#C8506B;min-height:36px;justify-self:start;padding:0 4px}
+.acct-trn{background:var(--soft);color:var(--ink);min-height:40px;border-radius:10px;padding:0 12px;font-size:13px;font-weight:600;text-align:left}
+/* Class Trainer: its own page in a frame, filling the screen under the header (one scroll bar: the trainer's own) */
+.trn{position:fixed;left:0;right:0;bottom:0;top:var(--hdr-h,64px);z-index:1;background:var(--bg)}
+.trn-frame{display:block;width:100%;height:100%;border:0;background:var(--bg)}
+body.on-trainer{overflow:hidden}
+body.on-trainer main.wrap,body.on-trainer .dbar{display:none!important}
+.trn-empty{max-width:460px;margin:12vh auto 0;padding:28px 22px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:18px}
+.trn-empty span{font-size:44px;display:block;margin-bottom:6px}
+.trn-empty h2{font-family:var(--hd);font-size:22px;margin:0 0 8px}
+.trn-empty p{color:var(--mut);line-height:1.5;margin:0 0 16px}
+.trn-empty .pri{min-height:48px;padding:0 22px;border-radius:12px;background:var(--rose);color:#fff;font-weight:700;border:0;font-size:15px}
+@media (max-width:600px){.trn-empty{margin:6vh 14px 0}}
 
 /* ---------- Users page ---------- */
 .uhead{margin:22px 0 14px}.uhead h1{font-size:28px}.uhead .note{margin:6px 0 0;max-width:640px}
